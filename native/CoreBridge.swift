@@ -43,7 +43,7 @@ final class CoreBridge {
             return bundled
         }
         // 开发态：直接跑仓库里的 release 产物，省得每次 build.sh
-        let dev = NSHomeDirectory() + "/up/code/repos/onestation_v2/core/target/release/onestation-core"
+        let dev = NSHomeDirectory() + "/up/code/repos/onestation2/core/target/release/onestation-core"
         return FileManager.default.isExecutableFile(atPath: dev) ? dev : nil
     }
 
