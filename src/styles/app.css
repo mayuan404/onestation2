@@ -360,10 +360,23 @@ body {
   position: relative; cursor: default; flex: 0 0 auto;
 }
 .tab:hover { background: var(--panel-2); }
+/* 当前标签：左侧一根常亮强调竖条 + 描边 + 加粗标题。
+   形体和「后台有输出」的闪烁彻底分开（那个是圆点 + 底色 + 动画），
+   所以别的标签再闪，也不会和「我在哪」混淆。 */
 .tab.active {
-  background: var(--elev); color: var(--fg); font-weight: 500;
-  box-shadow: 0 1px 2px #00000024, 0 0 0 .5px var(--line);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent) 20%, var(--elev)),
+    color-mix(in srgb, var(--accent) 8%, var(--elev)));
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+              0 1px 2px #00000024;
 }
+.tab.active::before {
+  content: ''; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 3px;
+  border-radius: 2px; background: var(--accent);
+}
+.tab.active:hover { background: var(--elev); }
 .tab .ic { display: grid; place-items: center; width: 14px; height: 14px; flex: 0 0 auto; color: var(--fg-3); }
 .tab.active .ic { color: var(--fg-2); }
 .tab .ic svg { width: 13px; height: 13px; }
@@ -390,10 +403,11 @@ body {
   50%  { background: color-mix(in srgb, var(--accent) 55%, transparent); color: #fff; }
   100% { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--fg); }
 }
+/* 后台有输出：不铺底色（底色专属于「当前标签」），靠闪烁 + 圆点 + 强调文字表达。
+   闪的三下仍然很显眼，静止后也留着圆点和彩色标题，不会漏掉。 */
 .tab.has-output {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  background: transparent;
   color: var(--fg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
   animation: tab-out-flash .45s ease-out 3;
 }
 .tab.has-output .nm { color: var(--accent); font-weight: 600; }
@@ -404,11 +418,8 @@ body {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 @keyframes outdot-pulse { 0%, 100% { transform: scale(.82); } 50% { transform: scale(1.15); } }
-/* 输出提示再加一条底部强调线，扫一眼就能看到 */
-.tab.has-output::after {
-  content: ''; position: absolute; left: 6px; right: 6px; bottom: 1px;
-  height: 2px; border-radius: 2px; background: var(--accent);
-}
+/* 后台输出不再占用底部强调线：那条线现在专属于「当前标签」，
+   有输出靠闪烁 + 底色 + 圆点表达，避免两个状态看起来一样。 */
 /* 连接状态点：已连接给一点光晕，连接中呼吸 */
 .tab .tab-kind-dot.st-ok { box-shadow: 0 0 0 2px color-mix(in srgb, #3dbf63 28%, transparent); }
 .tab .tab-kind-dot.st-pending { animation: outdot-pulse 1.2s ease-in-out infinite; }
