@@ -360,23 +360,19 @@ body {
   position: relative; cursor: default; flex: 0 0 auto;
 }
 .tab:hover { background: var(--panel-2); }
-/* 当前标签：左侧一根常亮强调竖条 + 描边 + 加粗标题。
-   形体和「后台有输出」的闪烁彻底分开（那个是圆点 + 底色 + 动画），
-   所以别的标签再闪，也不会和「我在哪」混淆。 */
+/* 当前标签：只做「中性提亮 + 一根强调竖条」，不叠 accent 底色和描边 ——
+   之前的 20% 蓝底 + 55% 描边在深色主题里会糊成一片灰蒙蒙的雾。 */
 .tab.active {
-  background: linear-gradient(180deg,
-    color-mix(in srgb, var(--accent) 20%, var(--elev)),
-    color-mix(in srgb, var(--accent) 8%, var(--elev)));
+  background: var(--panel-2);
   color: var(--fg);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
-              0 1px 2px #00000024;
+  box-shadow: none;
 }
 .tab.active::before {
-  content: ''; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 3px;
+  content: ''; position: absolute; left: 3px; top: 5px; bottom: 5px; width: 3px;
   border-radius: 2px; background: var(--accent);
 }
-.tab.active:hover { background: var(--elev); }
+.tab.active:hover { background: var(--panel-2); }
 .tab .ic { display: grid; place-items: center; width: 14px; height: 14px; flex: 0 0 auto; color: var(--fg-3); }
 .tab.active .ic { color: var(--fg-2); }
 .tab .ic svg { width: 13px; height: 13px; }
