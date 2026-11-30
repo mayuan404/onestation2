@@ -743,7 +743,20 @@ const previewScrollMemo = new Map<string, number>()
 export function memoPreviewScroll(host: HTMLElement): void {
   const id = (host as any).__docId as string | undefined
   const sc = host.querySelector('.preview-scroll') as HTMLElement | null
-  if (id && sc) previewScrollMemo.set(id, sc.scrollTop)
+  // 面板被 display:none 时 scrollTop 会读成 0，这时候记下来只会把正确位置覆盖掉
+  if (!sc || sc.clientHeight === 0) return
+  if (id) previewScrollMemo.set(id, sc.scrollTop)
+}
+
+/** 面板重新显示后把滚动位置放回去。
+ *  display:none 再显示回来时 scrollTop 会被重置成 0（DOM 还在但位置丢了），
+ *  所以每次 syncActive 之后都要按 memo 恢复一次。 */
+export function restorePreviewScroll(host: HTMLElement): void {
+  const id = (host as any).__docId as string | undefined
+  const sc = host.querySelector('.preview-scroll') as HTMLElement | null
+  if (!id || !sc || sc.clientHeight === 0) return
+  const want = previewScrollMemo.get(id)
+  if (want != null && Math.abs(sc.scrollTop - want) > 1) sc.scrollTop = want
 }
 
 /** 丢掉 DOM 时同时清掉文档标记：下次渲染才会走 memo，而不是「同一文档沿用 prevScroll」 */
@@ -753,8 +766,10 @@ export function resetPreviewDoc(host: HTMLElement): void {
 
 export function renderPreview(host: HTMLElement, doc: Doc | null): void {
   const prevId = (host as any).__docId as string | undefined
-  const prevScroll = (host.querySelector('.preview-scroll') as HTMLElement | null)?.scrollTop ?? 0
-  if (prevId) previewScrollMemo.set(prevId, prevScroll)
+  const prevSc = host.querySelector('.preview-scroll') as HTMLElement | null
+  const prevScroll = prevSc?.scrollTop ?? 0
+  // 面板隐藏时 scrollTop 读出来是 0，不能拿它覆盖已记下的位置
+  if (prevId && prevSc && prevSc.clientHeight > 0) previewScrollMemo.set(prevId, prevScroll)
   clearLineSelection(host)
   host.innerHTML = ''
   if (!doc) { (host as any).__docId = undefined; return }

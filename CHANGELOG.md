@@ -1,5 +1,24 @@
 # 更新记录
 
+## 1.0.6
+
+### 修复：md ↔ 编辑器标签来回切，预览回顶部
+
+1.0.1 修的是「切到终端/图片/Git 时预览 DOM 被丢弃」这一路，漏了另一路：
+md 与 yaml 之间切换时预览面板只是 `display:none`，DOM 没丢。面板从隐藏恢复显示时
+`scrollTop` 会被浏览器重置成 0；更糟的是切走那一刻渲染里读到的 `scrollTop` 也是 0，
+把 memo 里的正确位置覆盖掉了。
+
+两处一起改：
+
+- `memoPreviewScroll` / `renderPreview` 写 memo 前检查 `clientHeight > 0`（隐藏时不记录，避免写 0）
+- `syncActive` 切走前记一次、切回面板显示后再 `restorePreviewScroll()` 放回去
+
+### 验证
+
+md(a=800) → md(c=420) → yaml → 切回 a=800 → 切 c=420 → 再切 yaml → a=800 → 开终端再切回 a=800。
+
+
 ## 1.0.5
 
 ### 真正的根因：fork 出的子进程继承了被屏蔽的 SIGWINCH

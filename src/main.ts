@@ -12,7 +12,7 @@ import type { BlameInfo } from './editor/editor'
 import { errorPanel } from './ui/overlays'
 import type { Doc } from './lib/store'
 import { Editor } from './editor/editor'
-import { renderPreview, renderEmpty, memoPreviewScroll, resetPreviewDoc } from './preview/preview'
+import { renderPreview, renderEmpty, memoPreviewScroll, resetPreviewDoc, restorePreviewScroll } from './preview/preview'
 import { initScrollSync } from './preview/scroll-sync'
 import { AIPanel } from './ui/ai'
 import { FileBrowser } from './ui/browser'
@@ -723,6 +723,9 @@ function releasePreviewDom(): void {
 
 function syncActive(): void {
   const doc = S.activeDoc()
+  // 切走之前先记住预览的滚动位置：预览面板会被 display:none，
+  // 再显示回来 scrollTop 就是 0 了（md ↔ 编辑器标签切换会踩到）
+  if (!ui.previewPane.classList.contains('hidden')) memoPreviewScroll(ui.previewHost)
   renderTabsBar()
   ui.tabbar.style.display = 'flex'
   const isBrowser = doc?.kind === 'browser'
@@ -863,6 +866,8 @@ function syncActive(): void {
   }
 
   if (doc && !locked) updatePreview()
+  // updatePreview 命中缓存短路时不会再设滚动位置，这里补一次（面板已显示，scrollTop 才能生效）
+  if (showPreview && !locked) restorePreviewScroll(ui.previewHost)
 
   const canSwitch = !!doc && doc.editable
   ui.viewSwitch.style.display = canSwitch ? 'flex' : 'none'
