@@ -206,11 +206,15 @@ function buildShell(): void {
   ui.title = title
   ui.sideBtn = sideBtn
 
+  const outlineBtn = tbBtn('outline', '结构大纲  ⌘⇧O', () => toggleOutline())
+  outlineBtn.classList.add('tb-outline')
+  ui.outlineBtn = outlineBtn
   const titlebar = el('header', { class: 'titlebar' },
     sideBtn,
     title,
     el('div', { class: 'spacer' }),
     viewSwitch,
+    outlineBtn,
     cosmosBtn,
     aiBtn,
     searchBtn
@@ -259,7 +263,8 @@ function buildShell(): void {
   ui.tabbar = el('div', { class: 'tabbar' })
   ui.editorHost = el('div', { class: 'editor-host' })
   ui.previewHost = el('div', { class: 'preview-host' })
-  ui.editorPane = el('div', { class: 'pane editor-pane' }, ui.editorHost)
+  ui.outlinePane = el('div', { class: 'outline-pane hidden' })
+  ui.editorPane = el('div', { class: 'pane editor-pane' }, ui.editorHost, ui.outlinePane)
   ui.previewPane = el('div', { class: 'pane preview-pane' }, ui.previewHost)
   ui.emptyHost = el('div', { class: 'pane', style: { flex: '1', minHeight: '0' } })
   previewSearch = new PreviewSearch(ui.previewPane)
@@ -855,6 +860,7 @@ function syncActive(): void {
   if ((doc?.id ?? null) !== editorDocId) {
     editor.setDoc(doc)
     editorDocId = doc?.id ?? null
+    updateOutline(doc)
     // 切换文件/切回标签时，光标通常没动，也要补一次 blame（否则行尾标注要等移动光标才出现）
     const line = doc && doc.editable ? editor.currentLine() : 1
     scheduleBlame(doc, line)
@@ -993,6 +999,113 @@ function applyIssues(doc: Doc, issues: S.Issue[]): void {
   S.emit('docs')
 }
 
+// ---------- 结构大纲 ----------
+export interface OutlineItem { label: string; line: number; depth: number }
+
+/** YAML：按缩进切出「键/列表项」的层级，行号用于跳转 */
+function yamlOutline(text: string): OutlineItem[] {
+  const out: OutlineItem[] = []
+  const stack: number[] = []
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length && out.length < 4000; i++) {
+    const raw = lines[i]
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed.startsWith('#') || trimmed === '---') continue
+    const indent = raw.length - raw.trimStart().length
+    let body = trimmed
+    if (body.startsWith('- ')) body = body.slice(2).trim()
+    if (!body || body.startsWith('#')) continue
+    while (stack.length && stack[stack.length - 1] >= indent) stack.pop()
+    const m = body.match(/^([^:#]+?)\s*:(\s|$)/)
+    const label = (m ? m[1] : body).trim()
+    if (!label || label.length > 120) continue
+    out.push({ label, line: i + 1, depth: stack.length })
+    stack.push(indent)
+  }
+  return out
+}
+
+/** Markdown：只取标题 */
+function mdOutline(text: string): OutlineItem[] {
+  const out: OutlineItem[] = []
+  const lines = text.split('\n')
+  let fence = false
+  for (let i = 0; i < lines.length && out.length < 3000; i++) {
+    const l = lines[i]
+    if (/^\s*```/.test(l)) { fence = !fence; continue }
+    if (fence) continue
+    const m = l.match(/^(#{1,6})\s+(.+?)\s*#*$/)
+    if (m) out.push({ label: m[2], line: i + 1, depth: m[1].length - 1 })
+  }
+  return out
+}
+
+function outlineItemsFor(doc: Doc | null): OutlineItem[] | null {
+  if (!doc) return null
+  const ext = (doc.ext || '').toLowerCase()
+  if (!doc.text) return null
+  if (doc.text.length > 2 * 1024 * 1024) return null
+  if (ext === 'yaml' || ext === 'yml') return yamlOutline(doc.text)
+  if (ext === 'md' || ext === 'markdown') return mdOutline(doc.text)
+  return null
+}
+
+function outlineSupported(doc: Doc | null): boolean {
+  if (!doc) return false
+  const ext = (doc.ext || '').toLowerCase()
+  return ext === 'yaml' || ext === 'yml' || ext === 'md' || ext === 'markdown'
+}
+
+let outlineTimer = 0
+function updateOutline(doc: Doc | null): void {
+  const pane = ui.outlinePane
+  if (!pane) return
+  const ext = (doc?.ext || '').toLowerCase()
+  const isYaml = ext === 'yaml' || ext === 'yml'
+  // YAML 默认打开大纲（它的结构最需要）；Markdown 默认关，免得挤占编辑宽度
+  const want = S.state.settings.outline === undefined ? isYaml : S.state.settings.outline
+  const on = outlineSupported(doc) && want
+  ui.outlineBtn?.classList.toggle('on', !!on && outlineSupported(doc))
+  pane.classList.toggle('hidden', !on || !outlineSupported(doc))
+  if (!on || !doc) return
+  if (outlineTimer) window.clearTimeout(outlineTimer)
+  outlineTimer = window.setTimeout(() => {
+    outlineTimer = 0
+    renderOutline(doc)
+  }, 120)
+}
+
+function renderOutline(doc: Doc | null): void {
+  const pane = ui.outlinePane
+  if (!pane || pane.classList.contains('hidden')) return
+  clear(pane)
+  const items = outlineItemsFor(doc)
+  pane.append(el('div', { class: 'outline-head' }, '大纲'))
+  if (items === null) {
+    pane.append(el('div', { class: 'outline-empty' }, doc && doc.text.length > 2 * 1024 * 1024 ? '文件较大，已跳过大纲' : '没有可用的结构'))
+    return
+  }
+  if (!items.length) {
+    pane.append(el('div', { class: 'outline-empty' }, '没有可识别的结构'))
+    return
+  }
+  const list = el('div', { class: 'outline-list' })
+  for (const it of items) {
+    const row = el('button', { class: 'outline-item', title: `${it.label}  ·  第 ${it.line} 行` })
+    row.style.paddingLeft = `${10 + Math.min(it.depth, 12) * 12}px`
+    row.append(el('span', { class: 'outline-label' }, it.label))
+    row.addEventListener('click', () => editor.gotoLine(it.line))
+    list.append(row)
+  }
+  pane.append(list)
+}
+
+function toggleOutline(): void {
+  S.state.settings.outline = S.state.settings.outline === false
+  S.saveSettings()
+  updateOutline(S.activeDoc())
+}
+
 function renderStatus(): void {
   const bar = ui.statusbar
   if (!bar) return
@@ -1007,6 +1120,11 @@ function renderStatus(): void {
     if (doc.path.startsWith('ssh://')) {
       const tag = el('span', { class: 'err-chip' }, '·  远端')
       tag.style.color = 'var(--accent)'
+      left.append(tag)
+    }
+    if (doc.truncated) {
+      const tag = el('span', { class: 'err-chip' }, `·  已截断：共 ${humanSize(doc.size)}，只读显示前 2 MB`)
+      tag.style.color = 'var(--warn, #D9A441)'
       left.append(tag)
     }
     if (doc.issues.length) {
@@ -1718,7 +1836,9 @@ async function openFile(path: string, name?: string, retry = true): Promise<void
   if (!(await confirmLargeFile(path))) return
   try {
     const doc = await S.openPath(path, { name })
-    if (doc.editable) setTimeout(() => editor.focus(), 30)
+    if (doc.truncated) {
+      toast(`文件较大（${humanSize(doc.size)}），已只读显示前 2 MB`, 5000)
+    } else if (doc.editable) setTimeout(() => editor.focus(), 30)
   } catch (err: any) {
     const msg = String(err?.message ?? '')
     if (retry && msg.includes('已加密')) {

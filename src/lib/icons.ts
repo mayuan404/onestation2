@@ -25,6 +25,7 @@ const P: Record<string, string> = {
   code: '<path d="M5.4 4.6L2 8l3.4 3.4M10.6 4.6L14 8l-3.4 3.4"/>',
   palette: '<path d="M8 1.8a6.2 6.2 0 1 0 0 12.4c.9 0 1.3-.6 1.3-1.3 0-.4-.2-.7-.4-1-.2-.3-.3-.5-.3-.8 0-.7.6-1.2 1.3-1.2h1.4a3.6 3.6 0 0 0 3.6-3.6c0-2.5-3.1-4.5-6.9-4.5z"/><circle cx="5" cy="6" r=".9"/><circle cx="8" cy="4.4" r=".9"/><circle cx="11.2" cy="6" r=".9"/>',
   sidebar: '<rect x="1.8" y="3" width="12.4" height="10" rx="1.6"/><path d="M6.2 3v10"/>',
+  outline: '<path d="M6 4.2h8M6 8h5.6M6 11.8h7"/><circle cx="2.4" cy="4.2" r=".75" fill="currentColor" stroke="none"/><circle cx="4" cy="8" r=".75" fill="currentColor" stroke="none"/><circle cx="2.4" cy="11.8" r=".75" fill="currentColor" stroke="none"/>',
   more: '<circle cx="3.4" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.6" cy="8" r="1.1"/>',
   refresh: '<path d="M13.4 8a5.4 5.4 0 1 1-1.6-3.8"/><path d="M13.6 2.2v3h-3"/>',
   trash: '<path d="M2.6 4.2h10.8M5.8 4.2V2.8h4.4v1.4M4.2 4.2l.7 9.2h6.2l.7-9.2"/>',

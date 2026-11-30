@@ -28,6 +28,8 @@ export interface Doc {
   issues: Issue[]
   checked: boolean
   locked: boolean
+  /** 超过完整读取上限时只读了前面一段（只读，不可保存） */
+  truncated?: boolean
   /** 终端会话的副标题（如 root@host），用于同名标签区分 */
   detail?: string
   /** 终端会话的颜色点 */
@@ -64,6 +66,8 @@ export interface Settings {
   quickCommands?: QuickCommand[]
   /** 左侧当前显示的分区：本地或远程 */
   treeTab?: 'local' | 'remote'
+  /** 是否显示结构大纲（YAML/JSON/Markdown 用） */
+  outline?: boolean
   /** 上次打开的标签，用于会话恢复 */
   openDocs?: string[]
   activePath?: string
@@ -412,6 +416,7 @@ export function rootOf(path: string): string | null {
 
 function defaultView(kind: DocKind): ViewMode {
   if (kind === 'md') return 'split'
+  if (kind === 'json') return 'preview'
   if (kind === 'html' || kind === 'csv' || kind === 'image' || kind === 'pdf' || kind === 'video' || kind === 'audio' || kind === 'epub' || kind === 'office') return 'preview'
   return 'edit'
 }
@@ -470,11 +475,23 @@ export async function openPath(path: string, opts: { name?: string; encrypted?: 
     doc.mtime = st.mtime
   } catch {}
   if (isEditable(kind)) {
-    const res = await invoke<{ kind: string; text?: string; mtime: number }>('fs.read', { path })
+    // 分三档：正常读全量；24–50MB 仍然读全量但慢；超过 50MB 只读前 2MB，
+    // 让用户能看结构而不至于把界面拖死（native 端负责真正的截断）
+    const READ_LIMIT = 24 * 1024 * 1024
+    const FULL_MAX = 50 * 1024 * 1024
+    const HEAD_BYTES = 2 * 1024 * 1024
+    const maxBytes = doc.size > FULL_MAX ? HEAD_BYTES : READ_LIMIT
+    const res = await invoke<{ kind: string; text?: string; mtime: number; truncated?: boolean; size?: number }>('fs.read', { path, maxBytes })
     doc.text = res.text ?? ''
+    if (res.truncated) {
+      doc.truncated = true
+      doc.editable = false            // 截断内容绝不能保存回去
+      if (res.size) doc.size = res.size
+    }
     doc.saved = doc.text
     doc.mtime = res.mtime ?? doc.mtime
-    doc.size = res.text ? res.text.length : doc.size
+    // 截断时保留「文件真实大小」，否则状态栏会显示成读到的那 2MB
+    if (!doc.truncated) doc.size = res.text ? res.text.length : doc.size
   }
   state.docs.push(doc)
   if (opts.activate !== false) setActive(doc.id)

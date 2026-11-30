@@ -81,18 +81,26 @@ enum RemoteFS {
             return entries
 
         case "fs.read":
-            let res = Remote.download(target, path: abs, to: NSTemporaryDirectory() + "ws-remote-read-\(UUID().uuidString)")
-            if let err = res["error"] as? String { return ["error": err] }
-            guard let local = res["path"] as? String,
-                  let data = FileManager.default.contents(atPath: local) else {
-                return ["error": "读取失败"]
+            // 大文件只读前面一段：远端用 head -c，避免为了看一眼结构把几百 MB 拉回来
+            let maxBytes = params["maxBytes"] as? Int ?? 24 * 1024 * 1024
+            let stat = Remote.run(target, command: "stat -c '%s' \(Remote.quote(abs)) 2>/dev/null || stat -f '%z' \(Remote.quote(abs))")
+            let total = Int((String(data: stat.out, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+            let truncated = total > maxBytes
+            let cmd = truncated
+                ? "head -c \(maxBytes) -- \(Remote.quote(abs))"
+                : "LC_ALL=C cat -- \(Remote.quote(abs))"
+            let res = Remote.run(target, command: cmd, timeout: truncated ? 60 : 300)
+            if res.code != 0 {
+                return ["error": String(data: res.err, encoding: .utf8) ?? "读取失败"]
             }
-            try? FileManager.default.removeItem(atPath: local)
-            let text = String(data: data, encoding: .utf8) ?? ""
+            let data = res.out
+            let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
             return [
                 "kind": "text",
                 "text": text,
-                "size": data.count,
+                "size": total > 0 ? total : data.count,
+                "bytesRead": data.count,
+                "truncated": truncated,
                 "mtime": 0,
                 "binary": String(data: data, encoding: .utf8) == nil
             ]

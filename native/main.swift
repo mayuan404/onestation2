@@ -297,9 +297,25 @@ enum FS {
                               userInfo: [NSLocalizedDescriptionKey: "该文件已加密，请先解锁所在目录"])
             }
         } else {
-            guard size <= maxBytes else {
-                throw NSError(domain: "betternotebook", code: 4,
-                              userInfo: [NSLocalizedDescriptionKey: "文件过大（\(size / 1024 / 1024) MB）"])
+            if size > maxBytes {
+                // 大文件不再直接报错：只读前面一段，让用户能看结构（由前端弹窗告知已截断）
+                guard let fh = FileHandle(forReadingAtPath: path) else {
+                    throw NSError(domain: "betternotebook", code: 2,
+                                  userInfo: [NSLocalizedDescriptionKey: "文件不存在"])
+                }
+                data = fh.readData(ofLength: maxBytes)
+                fh.closeFile()
+                // 截断点可能落在多字节字符中间，退到最后一个完整 UTF-8 字符
+                var cut = data.count
+                while cut > 0 && (data[cut - 1] & 0xC0) == 0x80 { cut -= 1 }
+                if cut > 0 && (data[cut - 1] & 0xC0) == 0xC0 { cut -= 1 }
+                if cut != data.count { data = data.prefix(cut) }
+                if isProbablyText(data) {
+                    let text = String(decoding: data, as: UTF8.self)
+                    return ["kind": "text", "text": text, "size": size, "bytesRead": data.count,
+                            "mtime": mtime, "truncated": true]
+                }
+                return ["kind": "binary", "size": size, "mtime": mtime]
             }
             data = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
         }
@@ -309,12 +325,12 @@ enum FS {
             return [
                 "kind": "text",
                 "text": text,
-                "size": data.count,
+                "size": size,
                 "mtime": mtime,
-                "truncated": data.count > maxBytes
+                "truncated": false
             ]
         }
-        return ["kind": "binary", "size": data.count, "mtime": mtime]
+        return ["kind": "binary", "size": size, "mtime": mtime]
     }
 
     static func write(path: String, text: String) throws {
@@ -965,7 +981,8 @@ final class API {
             guard FS.isDirectory(p) else { throw err("目录不存在") }
             return try FS.list(p)
         case "fs.read":
-            return try FS.read(path: params["path"] as? String ?? "")
+            return try FS.read(path: params["path"] as? String ?? "",
+                               maxBytes: params["maxBytes"] as? Int ?? 24 * 1024 * 1024)
         case "fs.write":
             try AllowedRoots.guardWrite(params["path"] as? String ?? (params["to"] as? String ?? ""))
             try FS.write(path: params["path"] as? String ?? "", text: params["text"] as? String ?? "")

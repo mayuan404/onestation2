@@ -390,6 +390,18 @@ export class Editor {
     this.view.dispatch({ effects: this.wrapComp.reconfigure(on ? EditorView.lineWrapping : []) })
   }
 
+  /** 大纲/搜索结果用：跳转到指定行并把该行放到视口顶部附近 */
+  gotoLine(line: number): void {
+    const total = this.view.state.doc.lines
+    const n = Math.max(1, Math.min(line, total))
+    const ln = this.view.state.doc.line(n)
+    this.view.dispatch({
+      selection: { anchor: ln.from },
+      effects: EditorView.scrollIntoView(ln.from, { y: 'start', yMargin: 32 })
+    })
+    this.view.focus()
+  }
+
   focus(): void { this.view.focus() }
 
   /** 立即把大文件里挂起的改动同步出去（保存前调用） */

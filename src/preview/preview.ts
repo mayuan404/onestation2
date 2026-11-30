@@ -21,6 +21,7 @@ import { isWindows } from '../lib/platform'
 import { dirname, humanSize } from '../lib/files'
 import { remoteJoin } from '../lib/paths'
 import { el, escapeHTML } from '../lib/dom'
+import { renderJsonTree } from './jsontree'
 import { icon } from '../lib/icons'
 import { toast, openPalette } from '../ui/overlays'
 import { installLineSelection, clearLineSelection, installCopyToNative, writeClipboard } from '../lib/textselect'
@@ -841,14 +842,9 @@ function buildPreview(host: HTMLElement, doc: Doc): void {
   if (doc.kind === 'html') { host.append(renderHTML(doc)); return }
   if (doc.kind === 'video' || doc.kind === 'audio') { host.append(renderMedia(doc)); return }
   if (doc.kind === 'json') {
-    let pretty = doc.text
-    try { pretty = JSON.stringify(JSON.parse(doc.text), null, 2) } catch {}
-    const pre = el('pre', { class: 'md', style: { fontFamily: 'var(--mono)', fontSize: '12.5px', whiteSpace: 'pre-wrap' } }, pretty)
-    // 长 JSON 要滚动，工具栏 sticky 在右上角，滚到哪儿都够得着
-    const scroller = el('div', { class: 'preview-scroll json-scroll' },
-      el('div', { class: 'json-bar' }, copyButton()),
-      pre)
-    scroller.addEventListener('click', handleCopyClick)
+    // 树形预览：懒展开子节点，大 JSON 打开不再一次性铺几万个 DOM
+    const scroller = el('div', { class: 'preview-scroll json-scroll' })
+    renderJsonTree(scroller, doc.text, { truncated: doc.truncated })
     host.append(scroller)
     return
   }
