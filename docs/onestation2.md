@@ -209,3 +209,26 @@ Rust `fs.list` 起初把加密目录标成 `inVault: true`，而线上版本是 
 | 全程无 vault 路径进入内核 | PASS | PASS |
 
 测试用的加密目录已还原为明文并移入废纸篓，工作区未留下带测试密码的目录。
+
+## 内核路由守卫的自动化用例
+
+`scripts/e2e/core-guard.js`（跑在 `all.sh` 里）把「哪些调用能交给 Rust 内核」这条边界固定成不变式：
+
+- 判定逻辑抽成 `coreEligible(method, params)`，与真正转发时共用同一段代码
+- 新增 `core.eligible` 调试接口，**不依赖内核进程是否在跑**，所以能脱离运行态断言
+
+断言内容（对 `coreMethods` 里的每个方法都跑一遍，共 16 项）：
+
+| 输入 | 期望 |
+|---|---|
+| `/tmp`（普通目录） | eligible = true |
+| 加密目录本身 | false，reason=`vault-root` |
+| 加密目录内部普通路径 | false，reason=`inside-vault` |
+| `.bnenc` 文件 | false，reason=`encrypted-file` |
+| `ssh://…` 远端路径 | false，reason=`remote-path` |
+| 锁定状态下真的 `fs.list` | 抛「目录已锁定」 |
+| 解锁后读加密文件 | 明文正确 |
+
+**变异验证**：把 `!FS.isVaultRoot(target)` 这行删掉、重新构建后跑用例，立刻 3 项变红
+（`fs.list/read/stat blocked on vault root :: ok`），恢复后 16 项全绿 —— 说明这条用例确实能抓住当初那个漏洞。
+`coreMethods` 以后加方法而忘加守卫，也会在这里立刻红。

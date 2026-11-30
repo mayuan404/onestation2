@@ -702,10 +702,25 @@ final class CosmosServer {
     }
 }
 
-// MARK: - API
+// MARK: - 内核路由判定
 
 /// 允许交给 Rust 内核的方法（其余一律留在 Swift 侧）
 let coreMethods: Set<String> = ["fs.list", "fs.read", "fs.stat"]
+
+/// 该调用是否允许交给内核。**不看内核进程是否在跑**，只看路径/方法是否安全，
+/// 这样「加密目录不能被内核碰」这条不变式可以脱离运行态单独测（scripts/e2e/core-guard.js）。
+func coreEligible(_ method: String, _ params: [String: Any]) -> (eligible: Bool, reason: String) {
+    guard coreMethods.contains(method) else { return (false, "method-not-in-core") }
+    let target = (params["path"] as? String) ?? (params["from"] as? String) ?? ""
+    if target.isEmpty { return (false, "empty-path") }
+    if target.hasPrefix("ssh://") { return (false, "remote-path") }
+    if target.hasSuffix(".bnenc") { return (false, "encrypted-file") }
+    if FS.isVaultRoot(target) { return (false, "vault-root") }
+    if FS.vaultRoot(for: target) != nil { return (false, "inside-vault") }
+    return (true, "ok")
+}
+
+// MARK: - API
 
 final class API {
     static let shared = API()
@@ -733,17 +748,15 @@ final class API {
     weak var bridge: Bridge?
 
     func handle(method: String, params: [String: Any]) throws -> Any {
-        // 可选 Rust 内核：只接管纯本地、非加密目录上的四个高频动作。
-        // 远端（ssh://）、vault、.bnenc 一律留在 Swift 侧，避免两套加密语义打架。
-        if CoreBridge.shared.available, coreMethods.contains(method) {
-            let target = (params["path"] as? String) ?? (params["from"] as? String) ?? ""
-            if !target.isEmpty, !target.hasPrefix("ssh://"), !target.hasSuffix(".bnenc"),
-               !FS.isVaultRoot(target),          // 锁定的加密目录本身必须留在 Swift 侧
-               FS.vaultRoot(for: target) == nil, // 加密目录内部的路径同理
-               let handled = CoreBridge.shared.tryHandle(method, params) {
-                if CoreBridge.trace { appLog("CORE 接管 \(method) \(target)") }
-                return handled
+        // 可选 Rust 内核：只接管纯本地、非加密目录上的高频动作。
+        // 判定逻辑抽在 coreEligible() 里，方便 core-guard 用例直接断言。
+        if CoreBridge.shared.available, coreEligible(method, params).eligible,
+           let handled = CoreBridge.shared.tryHandle(method, params) {
+            if CoreBridge.trace {
+                let target = (params["path"] as? String) ?? (params["from"] as? String) ?? ""
+                appLog("CORE 接管 \(method) \(target)")
             }
+            return handled
         }
         // 远端路径（ssh://…）走另一套实现，网页层无感
         if method.hasPrefix("fs.") {
@@ -777,6 +790,12 @@ final class API {
         }
 
         switch method {
+        case "core.eligible":
+            let d = coreEligible(params["method"] as? String ?? "", params)
+            return ["eligible": d.eligible, "reason": d.reason,
+                    "coreAvailable": CoreBridge.shared.available,
+                    "coreMethods": Array(coreMethods).sorted()]
+
         case "cosmos.ensure":
             if let p = CosmosServer.shared.port {
                 return ["port": p]
