@@ -764,13 +764,16 @@ function buildPreview(host: HTMLElement, doc: Doc): void {
     const article = el('article', { class: 'md' })
     // 300KB 以上不染色，2MB 以上只给纯文本：避免一次性生成海量 DOM
     skipHighlight = doc.text.length > 300_000
-    if (doc.text.length > 2_000_000) {
-      article.append(el('p', { class: 'dim' }, `文档较大（${Math.round(doc.text.length / 1024)} KB），已按纯文本显示`))
-      article.append(el('pre', { class: 'md-raw' }, doc.text.slice(0, 400_000)))
-    } else {
-      article.innerHTML = md.render(doc.text, { basePath: dirname(doc.path) })
+    try {
+      if (doc.text.length > 2_000_000) {
+        article.append(el('p', { class: 'dim' }, `文档较大（${Math.round(doc.text.length / 1024)} KB），已按纯文本显示`))
+        article.append(el('pre', { class: 'md-raw' }, doc.text.slice(0, 400_000)))
+      } else {
+        article.innerHTML = md.render(doc.text, { basePath: dirname(doc.path) })
+      }
+    } finally {
+      skipHighlight = false
     }
-    skipHighlight = false
     if (doc.path.startsWith('ssh://')) hydrateRemoteImages(article, doc)
     article.addEventListener('click', (ev) => {
       if (handleCopyClick(ev)) return

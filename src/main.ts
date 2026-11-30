@@ -457,24 +457,28 @@ function mountCosmos(port: number): void {
   cosmosFrame.src = cosmosURL(port, roots)
 }
 
+let cosmosStarting = false
+
+/** 星图标签被激活时确保 iframe 还在：拆掉之后可能是点标签回来的 */
+async function ensureCosmosMounted(): Promise<void> {
+  if (cosmosFrame) return
+  if (cosmosPort) { mountCosmos(cosmosPort); return }
+  if (cosmosStarting) return
+  cosmosStarting = true
+  try {
+    const r = await invoke<{ port?: number }>('cosmos.ensure')
+    if (r?.port) mountCosmos(r.port)
+  } catch (e) {
+    toast('星图服务启动失败：' + (e as Error).message)
+  } finally {
+    cosmosStarting = false
+  }
+}
+
 async function openCosmos(): Promise<void> {
   S.openCosmosTab()
   syncActive()
-  if (cosmosPort) {
-    mountCosmos(cosmosPort)
-    return
-  }
-  try {
-    const r = await invoke<{ port?: number }>('cosmos.ensure')
-    if (r?.port) {
-      mountCosmos(r.port)
-      return
-    }
-  } catch (e) {
-    toast('星图服务启动失败：' + (e as Error).message)
-    return
-  }
-  toast('正在启动星图服务…')
+  await ensureCosmosMounted()
 }
 
 function tbBtn(ic: string, title: string, onClick: () => void): HTMLElement {
@@ -689,16 +693,22 @@ function mountGitTab(doc: Doc): void {
   for (const [id, box] of gitTabs) box.style.display = id === doc.id ? 'flex' : 'none'
 }
 
+/** 切到不用预览的视图（终端 / 远端 / Git / 星图）时，把上一份文档渲染出来的 DOM 丢掉。
+ *  它会在切回去时重建，留着只是白占内存。
+ *  注意：必须同时清掉 updatePreview 的缓存标记，否则切回来时会命中
+ *  「previewDocId === doc.id && previewText === doc.text」的短路，预览直接空白。 */
+function releasePreviewDom(): void {
+  if (!ui.previewHost) return
+  if (!ui.previewHost.childElementCount && !previewDocId) return
+  ui.previewHost.innerHTML = ''
+  previewDocId = ''
+  previewText = ''
+}
+
 function syncActive(): void {
   const doc = S.activeDoc()
   renderTabsBar()
   ui.tabbar.style.display = 'flex'
-
-/** 切到不用预览的视图（终端 / 远端 / Git / 星图）时，把上一份文档渲染出来的 DOM 丢掉。
- *  它会在切回去时重建，留着只是白占内存。 */
-function releasePreviewDom(): void {
-  if (ui.previewHost && ui.previewHost.childElementCount) ui.previewHost.innerHTML = ''
-}
   const isBrowser = doc?.kind === 'browser'
   const isCosmos = doc?.kind === 'cosmos'
   const isTerm = doc?.kind === 'terminal'
@@ -773,6 +783,7 @@ function releasePreviewDom(): void {
     ui.viewSwitch.style.display = 'none'
     ui.cosmosHost.classList.add('on')
     releasePreviewDom()
+    if (!cosmosFrame) void ensureCosmosMounted()
     updateTreeActive()
     renderStatus()
     renderTitle()

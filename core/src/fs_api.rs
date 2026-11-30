@@ -51,7 +51,13 @@ pub fn list(params: &Value) -> Result<Value, RpcError> {
         if is_dir && name.ends_with(".app") {
             continue;
         }
-        let display = name.clone();
+        // 加密文件在列表里要按去掉后缀的名字显示，并标记 encrypted（与 Swift 版一致）
+        let encrypted = !is_dir && name.ends_with(".bnenc");
+        let display = if encrypted {
+            name.trim_end_matches(".bnenc").to_string()
+        } else {
+            name.clone()
+        };
         let ext = if is_dir {
             String::new()
         } else {
@@ -67,7 +73,7 @@ pub fn list(params: &Value) -> Result<Value, RpcError> {
             "isDir": is_dir,
             "size": meta.len(),
             "mtime": mtime_of(&meta),
-            "encrypted": false,
+            "encrypted": encrypted,
             "ext": ext,
             "hidden": display.starts_with('.'),
             "vault": false,

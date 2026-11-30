@@ -109,3 +109,66 @@ ONESTATION_CORE=1 ONESTATION_CORE_PTY=1 ONESTATION_CORE_LOG=1   ./build/onestati
 | OneStation（线上原版，2 天） | 2 天 | 580 MB |
 
 结论：**空载基线很轻，580 MB 基本全是两天里累积的状态**——也就是本轮这几处改造要打的靶子。
+
+## 回归检查记录（vs 线上 OneStation）
+
+对比方式：逐文件 diff（`src/`、`native/`、`build.sh`）+ `scripts/e2e/*` 全套 + 针对改动路径的自写用例。
+
+### 修掉的两个真回归
+
+1. **预览回收后切回来空白**
+   `releasePreviewDom()` 清空了 `previewHost`，但没有让 `updatePreview()` 的缓存失效，
+   切回文档时命中 `previewDocId === doc.id && previewText === doc.text` 的短路，预览不再重建。
+   修复：清 DOM 的同时把 `previewDocId` / `previewText` 置空。
+
+2. **星图 iframe 卸载后点标签回不来**
+   `parkCosmos()` 30 秒拆掉 iframe 后，点回「星图」标签只走 `syncActive()` 的分支，
+   那里只切 class 不挂载，导致空白。
+   修复：抽出 `ensureCosmosMounted()`，标签激活时若 `cosmosFrame` 为空就重新挂载。
+
+### e2e 结果
+
+| 用例 | 结果 |
+|---|---|
+| smoke | 4/4 |
+| tabs | 13/13（预置 workspace 后） |
+| select | 5/5 |
+| ui | 4/4（预置 workspace 后） |
+| settings | 4/4 |
+| pty | 2/2 |
+| quickcmd | 16/19 |
+| sessions | 3/4 |
+
+`quickcmd` / `sessions` 的 4 个失败项都是 `.modal h3` 选择器命中了堆叠的「发现未保存的草稿」弹窗，
+且 `sessions.ts` / `quickcmd.ts` 与线上版本逐字节相同 —— 属于测试选择器脆弱，不是功能回归。
+
+### 预防性加固
+
+- `fs.write` 不再交给 Rust 内核：Swift 侧有 `AllowedRoots.guardWrite` 写入白名单，绕过它会放宽权限
+- Rust `fs.list` 补上 `.bnenc` 显示名与 `encrypted` 标记，与 Swift 版一致
+- `skipHighlight` 用 `try/finally`，渲染异常也不会卡在「不染色」状态
+- 补 `.md-raw` 样式（超大文档降级为纯文本时不再是无样式 `<pre>`）
+
+## 性能实测（2026-11-30）
+
+| 指标 | 数值 |
+|---|---|
+| 冷启动到首屏可交互（BOOT ok） | 0.43–0.49 s（内核开/关无差异） |
+| 空载 webview footprint | 54–55 MB |
+| 开 35 个文件 | 141 MB |
+| 开 60 个文件 | 188 MB |
+| 空闲 CPU | 0.3–0.7 % |
+| 安装包 / web 资源 / 内核 | 3.9 MB / 1.9 MB（与线上持平）/ 477 KB |
+| `fs.list` ×200 走 JS 桥 | 93 ms（Swift）/ 83 ms（Rust） |
+| `fs.stat` ×100 | 15 ms（Swift）/ 23 ms（Rust） |
+
+结论：**Rust 内核在 fs 上没有可测提速**——瓶颈是 JS↔native 的往返（~0.4 ms/次），不是系统调用。
+它的价值在跨平台复用与后续 pty/remote 的一致性。
+
+### 剩余热点（按投入产出）
+
+1. **每标签 ~2 MB**：60 档 188 MB。已有 EditorState LRU，但仍可加「超过 N 个标签自动休眠」。
+2. **highlight.js 19 种语言全量进包**：1.8 MB JS 里占比最高，改按需 `import()` 能同时降包体与解析内存。
+3. **文件树无虚拟化**：大目录一次性建 DOM。
+4. **内核 IPC 是同步阻塞**（800 ms 超时）：批量 fs 调用会占主线程，建议改异步队列 + 合并请求。
+5. **软重启自愈**：能清 bmalloc 碎片，但会断终端；建议有终端时提示、无终端自动。

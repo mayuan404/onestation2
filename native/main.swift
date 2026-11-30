@@ -705,7 +705,7 @@ final class CosmosServer {
 // MARK: - API
 
 /// 允许交给 Rust 内核的方法（其余一律留在 Swift 侧）
-let coreMethods: Set<String> = ["fs.list", "fs.read", "fs.stat", "fs.write"]
+let coreMethods: Set<String> = ["fs.list", "fs.read", "fs.stat"]
 
 final class API {
     static let shared = API()
