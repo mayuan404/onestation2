@@ -133,16 +133,6 @@ enum Paths {
         let home = NSHomeDirectory()
         let fm = FileManager.default
         let dir = home + "/Library/Application Support/onestation2"
-        // 从早期 v2 目录名（OneStationV2）平滑迁移，只搬我们自己的那份，绝不碰线上 OneStation
-        let old = home + "/Library/Application Support/OneStationV2"
-        let newEmpty = !fm.fileExists(atPath: dir) || ((try? fm.contentsOfDirectory(atPath: dir).isEmpty) ?? true)
-        let oldHasData = fm.fileExists(atPath: old) && !((try? fm.contentsOfDirectory(atPath: old).isEmpty) ?? true)
-        if newEmpty && oldHasData {
-            try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
-            for item in (try? fm.contentsOfDirectory(atPath: old)) ?? [] {
-                try? fm.moveItem(atPath: old + "/" + item, toPath: dir + "/" + item)
-            }
-        }
         try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }()

@@ -1,4 +1,4 @@
-//! onestation2 v2 core.
+//! onestation2 core.
 //!
 //! 协议：stdin/stdout 上的一行一个 JSON 对象（NDJSON）。
 //!   请求 {"id":1,"method":"fs.list","params":{"path":"/tmp"}}

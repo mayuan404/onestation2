@@ -19,7 +19,7 @@
 | WebKit 数据 | `~/Library/WebKit/app.betternotebook.editor` | `~/Library/WebKit/app.betternotebook.onestation2` |
 | 窗口位置记忆 | `SuperWorkStationMainWindow` | `onestation2MainWindow` |
 
-旧的目录接管逻辑（`adopt(...)`）已删除——v2 启动绝不会去搬线上那份 `SuperWorkStation`。
+启动时只读写自己的目录，绝不会去搬线上那份 `SuperWorkStation`。
 
 ## 构建
 
