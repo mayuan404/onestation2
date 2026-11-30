@@ -100,6 +100,16 @@ final class CoreBridge {
             if line.isEmpty { continue }
             guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
             if obj["ready"] != nil { continue }
+            // 事件（没有 id/int）：直接转给前端，和 Swift 版的 emit 语义一致
+            if let event = obj["event"] as? String {
+                var payload = obj
+                payload.removeValue(forKey: "event")
+                if CoreBridge.trace { appLog("CORE 事件 \(event)") }
+                DispatchQueue.main.async {
+                    API.shared.bridge?.emit(event, payload)
+                }
+                continue
+            }
             guard let id = obj["id"] as? Int else { continue }
             if let err = obj["error"] {
                 results[id] = ["__coreError": err]

@@ -759,6 +759,21 @@ final class API {
                 throw err("远程目录还不支持这个操作：\(method)")
             }
         }
+        // 可选 Rust 内核的终端：pty.open 由开关决定，之后按 id 前缀路由，
+        // 这样前端完全不用知道这条会话是 Swift 还是 Rust 开的。
+        if method == "pty.open", CoreBridge.shared.available, devValue("ONESTATION_CORE_PTY") == "1" {
+            if let r = CoreBridge.shared.tryHandle(method, params) {
+                if CoreBridge.trace { appLog("CORE 接管 pty.open") }
+                return r
+            }
+        }
+        if method.hasPrefix("pty."), CoreBridge.shared.available {
+            let sessionId = (params["id"] as? String) ?? ""
+            if sessionId.hasPrefix("core-pty-"), let r = CoreBridge.shared.tryHandle(method, params) {
+                return r
+            }
+        }
+
         switch method {
         case "cosmos.ensure":
             if let p = CosmosServer.shared.port {

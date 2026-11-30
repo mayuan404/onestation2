@@ -7,6 +7,8 @@ description = "OneStation v2 内核：文件 / PTY / 远端 / 文档解析的共
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+base64 = "0.22"
+portable-pty = "0.8"
 
 [profile.release]
 opt-level = "z"

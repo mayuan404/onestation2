@@ -693,6 +693,12 @@ function syncActive(): void {
   const doc = S.activeDoc()
   renderTabsBar()
   ui.tabbar.style.display = 'flex'
+
+/** 切到不用预览的视图（终端 / 远端 / Git / 星图）时，把上一份文档渲染出来的 DOM 丢掉。
+ *  它会在切回去时重建，留着只是白占内存。 */
+function releasePreviewDom(): void {
+  if (ui.previewHost && ui.previewHost.childElementCount) ui.previewHost.innerHTML = ''
+}
   const isBrowser = doc?.kind === 'browser'
   const isCosmos = doc?.kind === 'cosmos'
   const isTerm = doc?.kind === 'terminal'
@@ -713,12 +719,14 @@ function syncActive(): void {
     ui.emptyHost.classList.add('hidden')
     ui.lockHost.style.display = 'none'
     ui.viewSwitch.style.display = 'none'
+    releasePreviewDom()
     updateTreeActive()
     renderStatus()
     renderTitle()
     return
   }
   if (termHost) {
+    if (isTerm) releasePreviewDom()
     termHost.style.display = isTerm ? 'flex' : 'none'
     for (const [id, t] of terminals) t.el.style.display = id === doc?.id ? 'flex' : 'none'
   }
@@ -732,6 +740,7 @@ function syncActive(): void {
     ui.viewSwitch.style.display = 'none'
     aiPanel.el.style.display = 'none'
     ui.gitHost.style.display = 'flex'
+    releasePreviewDom()
     mountGitTab(doc)
     updateTreeActive()
     renderStatus()
@@ -763,6 +772,7 @@ function syncActive(): void {
     aiPanel.el.style.display = 'none'
     ui.viewSwitch.style.display = 'none'
     ui.cosmosHost.classList.add('on')
+    releasePreviewDom()
     updateTreeActive()
     renderStatus()
     renderTitle()
