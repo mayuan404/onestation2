@@ -413,6 +413,28 @@ function closeBrowser(): void {
 let cosmosFrame: HTMLIFrameElement | null = null
 let cosmosPort: number | null = null
 let cosmosRootsKey = ''
+let cosmosParkTimer = 0
+
+/** 切走后延迟拆掉星图 iframe：它是一个完整的 web app，常驻会白吃几十兆 */
+function parkCosmos(): void {
+  if (!cosmosFrame) return
+  if (cosmosParkTimer) clearTimeout(cosmosParkTimer)
+  cosmosParkTimer = window.setTimeout(() => {
+    cosmosParkTimer = 0
+    if (S.activeDoc()?.kind === 'cosmos') return
+    unmountCosmos()
+  }, 30_000)
+}
+
+/** 真正卸载星图 iframe（连同它这一页的 JS/DOM 一起释放） */
+function unmountCosmos(): void {
+  if (cosmosParkTimer) { clearTimeout(cosmosParkTimer); cosmosParkTimer = 0 }
+  if (!cosmosFrame) return
+  try { cosmosFrame.src = 'about:blank' } catch {}
+  cosmosFrame.remove()
+  cosmosFrame = null
+  cosmosRootsKey = ''
+}
 
 function cosmosURL(_port: number, roots: string[]): string {
   // 走 betternotebook:// 而不是 http 才能和主界面同源，WebKit 会拦掉跨 scheme 的子框架
@@ -747,6 +769,7 @@ function syncActive(): void {
     return
   }
   ui.cosmosHost.classList.remove('on')
+  parkCosmos()
 
   if (isBrowser) {
     browser.show()
@@ -1240,6 +1263,7 @@ function commandPalette(): void {
     { id: 'reveal', label: '在 Finder 中显示当前文件', icon: 'external', run: () => { const d = S.activeDoc(); if (d && d.path && !d.path.startsWith('ssh://')) invoke('ui.reveal', { path: d.path }) } },
     { id: 'encrypt', label: '加密当前文件夹…', icon: 'lock', run: () => S.state.roots[0] && encryptFolder(S.state.roots[0]) },
     { id: 'close-tab', label: '关闭当前标签页', icon: 'close', sub: '⌘W', run: () => S.state.activeId && S.closeDoc(S.state.activeId) },
+    { id: 'soft-reload', label: '释放内存（重新加载界面）', icon: 'refresh', run: () => softReload() },
     { id: 'zoom-in', label: '放大字号', icon: 'plus', sub: '⌘+', run: () => zoom(1) },
     { id: 'zoom-out', label: '缩小字号', icon: 'minus', sub: '⌘-', run: () => zoom(-1) }
   ]
@@ -2033,6 +2057,19 @@ const saveSession = debounce(() => {
   S.saveSettings()
 }, 800)
 
+/**
+ * 软重启：先把会话落盘，再重载页面。
+ * WebView 的 JS 堆和 bmalloc 碎片只有这样才真正还给系统 —— 关标签、清 DOM 都只是让对象可回收，
+ * 碎片页仍然留在 WebContent 进程里。终端和未保存的标签会先拦一道。
+ */
+function softReload(why = '手动'): void {
+  const dirty = S.state.docs.filter((d) => d.dirty)
+  if (dirty.length) { toast(`还有 ${dirty.length} 个未保存的标签，先保存再释放内存`); return }
+  saveSession()
+  toast(`正在释放内存（${why}），界面即将重新加载…`, 1500)
+  window.setTimeout(() => location.reload(), 900)
+}
+
 async function boot(): Promise<void> {
   subscribeErrors(() => renderStatus())
 
@@ -2128,6 +2165,8 @@ async function boot(): Promise<void> {
       for (const [id, p] of Array.from(ctx.remotePanels)) {
         if (!S.state.docs.some((d) => d.id === id)) { p.el.remove(); ctx.remotePanels.delete(id) }
       }
+      // 关掉的文件标签页不再缓存 CodeMirror 状态（EditorState 含整份文档、语法树与撤销历史）
+      editor.retain(new Set(S.state.docs.map((d) => d.id)))
     }
   })
 
@@ -2147,6 +2186,20 @@ async function boot(): Promise<void> {
     }
     toast('已空闲 15 分钟，加密目录已自动锁定', 4000)
     sidebar.refresh()
+  }, 60_000)
+
+  // 后台挂太久（30 分钟）且没有终端、没有未保存改动时，软重启一次回收内存。
+  // 有终端就不动：重载会掐断 ssh 会话。
+  let hiddenSince = document.hidden ? Date.now() : 0
+  document.addEventListener('visibilitychange', () => {
+    hiddenSince = document.hidden ? Date.now() : 0
+  })
+  setInterval(() => {
+    if (!hiddenSince) return
+    if (Date.now() - hiddenSince < 30 * 60_000) return
+    if (S.state.docs.some((d) => d.kind === 'terminal' || d.dirty)) return
+    hiddenSince = 0
+    softReload('后台空闲')
   }, 60_000)
 
   ui.termHost = termHost

@@ -127,42 +127,23 @@ enum Crypto {
 }
 
 enum Paths {
-    /// 应用支持目录。名字改过几次（BetterNoteBook → WorkStation → SuperStation → SuperWorkStation），
-    /// 首次用新名字启动时把旧目录整体搬过来，SSH 密码 / AI Key / 草稿都还在。
+    /// v2 独立工作副本：只读写自己的目录，绝不碰线上 OneStation 的
+    /// Application Support / Logs / Caches，保证两者可以同时跑。
     static let support: String = {
         let home = NSHomeDirectory()
-        let newDir = home + "/Library/Application Support/SuperWorkStation"
-        let fm = FileManager.default
-        let newIsEmpty = (try? fm.contentsOfDirectory(atPath: newDir).isEmpty) ?? false
-        if !fm.fileExists(atPath: newDir) || newIsEmpty {
-            for old in ["SuperStation", "WorkStation", "BetterNoteBook"] {
-                if adopt(home + "/Library/Application Support/" + old, into: newDir) { break }
-            }
-        }
-        try? fm.createDirectory(atPath: newDir, withIntermediateDirectories: true)
-        return newDir
+        let dir = home + "/Library/Application Support/OneStationV2"
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        return dir
     }()
-
-    /// 把旧的支持目录搬成新的名字；新目录已经有内容时绝不覆盖。
-    private static func adopt(_ oldDir: String, into newDir: String) -> Bool {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: oldDir),
-              !((try? fm.contentsOfDirectory(atPath: oldDir).isEmpty) ?? true) else { return false }
-        if fm.fileExists(atPath: newDir) {
-            guard (try? fm.contentsOfDirectory(atPath: newDir).isEmpty) ?? false else { return false }
-            try? fm.removeItem(atPath: newDir)
-        }
-        return (try? fm.moveItem(atPath: oldDir, toPath: newDir)) != nil
-    }
 
     static let logs: String = {
         let home = NSHomeDirectory()
         try? FileManager.default.createDirectory(atPath: home + "/Library/Logs", withIntermediateDirectories: true)
-        return home + "/Library/Logs/SuperWorkStation.log"
+        return home + "/Library/Logs/OneStationV2.log"
     }()
 
     static let caches: String = {
-        let base = NSHomeDirectory() + "/Library/Caches/SuperWorkStation"
+        let base = NSHomeDirectory() + "/Library/Caches/OneStationV2"
         try? FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
         return base
     }()
@@ -670,7 +651,7 @@ final class CosmosServer {
         env["PORT"] = "0"
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         let cache = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Caches/SuperWorkStation/cosmos")
+            .appendingPathComponent("Library/Caches/OneStationV2/cosmos")
         try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         env["COSMOS_CACHE"] = cache.path
         p.environment = env
@@ -722,6 +703,9 @@ final class CosmosServer {
 
 // MARK: - API
 
+/// 允许交给 Rust 内核的方法（其余一律留在 Swift 侧）
+let coreMethods: Set<String> = ["fs.list", "fs.read", "fs.stat", "fs.write"]
+
 final class API {
     static let shared = API()
     static let logQueue = DispatchQueue(label: "app.betternotebook.log")
@@ -748,6 +732,17 @@ final class API {
     weak var bridge: Bridge?
 
     func handle(method: String, params: [String: Any]) throws -> Any {
+        // 可选 Rust 内核：只接管纯本地、非加密目录上的四个高频动作。
+        // 远端（ssh://）、vault、.bnenc 一律留在 Swift 侧，避免两套加密语义打架。
+        if CoreBridge.shared.available, coreMethods.contains(method) {
+            let target = (params["path"] as? String) ?? (params["from"] as? String) ?? ""
+            if !target.isEmpty, !target.hasPrefix("ssh://"), !target.hasSuffix(".bnenc"),
+               FS.vaultRoot(for: target) == nil,
+               let handled = CoreBridge.shared.tryHandle(method, params) {
+                if CoreBridge.trace { appLog("CORE 接管 \(method) \(target)") }
+                return handled
+            }
+        }
         // 远端路径（ssh://…）走另一套实现，网页层无感
         if method.hasPrefix("fs.") {
             if let r = RemoteFS.handle(method, params) {
@@ -814,7 +809,7 @@ final class API {
                     "os": ProcessInfo.processInfo.operatingSystemVersionString,
                     // 必须落在 AllowedRoots 白名单里（/tmp 与 Caches/SuperWorkStation），
                     // 否则 <img> 通过 scheme 读它会被 403
-                    "temp": NSHomeDirectory() + "/Library/Caches/SuperWorkStation/tmp",
+                    "temp": NSHomeDirectory() + "/Library/Caches/OneStationV2/tmp",
                     "initial": devValue("BNB_OPEN"),
                     "initialFile": devValue("BNB_FILE"),
                     "samples": ensureSamples()]
@@ -1368,7 +1363,7 @@ extension FS {
 
 /// 网页能通过 betternotebook://file 读到的目录白名单，避免被笔记内容当成任意文件读取通道。
 enum AllowedRoots {
-    private static var roots: [String] = ["/tmp", NSHomeDirectory() + "/Library/Caches/SuperWorkStation"]
+    private static var roots: [String] = ["/tmp", NSHomeDirectory() + "/Library/Caches/OneStationV2"]
     private static let lock = NSLock()
 
     static func allow(_ path: String) {
@@ -1608,6 +1603,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let webRoot = Bundle.main.resourceURL?.appendingPathComponent("web")
             ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("web")
 
+        CoreBridge.shared.startIfEnabled()
+
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(SchemeHandler(webRoot: webRoot), forURLScheme: "betternotebook")
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
@@ -1652,8 +1649,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let base = ProcessInfo.processInfo.environment["BNB_DEV_URL"] ?? "betternotebook://local/index.html"
         if let url = URL(string: base) { webView.load(URLRequest(url: url)) }
 
-        let restored = window.setFrameUsingName("SuperWorkStationMainWindow")
-        window.setFrameAutosaveName("SuperWorkStationMainWindow")
+        let restored = window.setFrameUsingName("OneStationV2MainWindow")
+        window.setFrameAutosaveName("OneStationV2MainWindow")
         let onScreen = NSScreen.screens.contains { $0.visibleFrame.intersects(window.frame) }
         if !restored || !onScreen { window.center() }
         if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
@@ -1690,6 +1687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func applicationWillTerminate(_ notification: Notification) {
         CosmosServer.shared.stop()
+        CoreBridge.shared.stop()
     }
 
     private func buildMenu() {

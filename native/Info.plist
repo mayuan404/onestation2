@@ -3,15 +3,15 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>OneStation</string>
+	<string>OneStation V2</string>
 	<key>CFBundleExecutable</key>
-	<string>OneStation</string>
+	<string>OneStationV2</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>app.betternotebook.editor</string>
+	<string>app.betternotebook.editor.v2</string>
 	<key>CFBundleName</key>
-	<string>OneStation</string>
+	<string>OneStation V2</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

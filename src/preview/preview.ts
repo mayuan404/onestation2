@@ -59,11 +59,16 @@ function slugify(text: string): string {
     .replace(/^-|-$/g, '')
 }
 
+let skipHighlight = false
+
 const md = new MarkdownIt({
   html: false,
   linkify: true,
   typographer: false,
   highlight(str: string, lang: string): string {
+    // 大文档只转义不染色：highlight 会为每个 token 生成 span，
+    // 一篇几万行的文档能瞬间造出几十万节点，正是内存尖峰的来源。
+    if (skipHighlight) return escapeHTML(str)
     if (lang && hljs.getLanguage(lang)) {
       try {
         return hljs.highlight(str, { language: lang, ignoreIllegals: true }).value
@@ -757,7 +762,15 @@ function buildPreview(host: HTMLElement, doc: Doc): void {
 
   if (doc.kind === 'md') {
     const article = el('article', { class: 'md' })
-    article.innerHTML = md.render(doc.text, { basePath: dirname(doc.path) })
+    // 300KB 以上不染色，2MB 以上只给纯文本：避免一次性生成海量 DOM
+    skipHighlight = doc.text.length > 300_000
+    if (doc.text.length > 2_000_000) {
+      article.append(el('p', { class: 'dim' }, `文档较大（${Math.round(doc.text.length / 1024)} KB），已按纯文本显示`))
+      article.append(el('pre', { class: 'md-raw' }, doc.text.slice(0, 400_000)))
+    } else {
+      article.innerHTML = md.render(doc.text, { basePath: dirname(doc.path) })
+    }
+    skipHighlight = false
     if (doc.path.startsWith('ssh://')) hydrateRemoteImages(article, doc)
     article.addEventListener('click', (ev) => {
       if (handleCopyClick(ev)) return

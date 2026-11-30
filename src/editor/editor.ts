@@ -171,6 +171,8 @@ export class Editor {
   private wrapComp = new Compartment()
   private themeComp = new Compartment()
   private states = new Map<string, EditorState>()
+  /** 缓存上限：一份 EditorState 带着整份文档文本、语法树和撤销历史，留太多会一直涨 */
+  private static MAX_CACHED_STATES = 6
   /** 每个文档的滚动位置：setState 会把滚动归零，切回标签时需要手动恢复 */
   private scrollMemo = new Map<string, number>()
   private langToken = 0
@@ -288,6 +290,7 @@ export class Editor {
       this.view.setState(st)
       this.states.set(doc.id, st)
     }
+    this.trimStates()
     // setState 后滚动被重置：等一帧布局完成再恢复上次的位置
     const target = this.scrollMemo.get(doc.id) ?? 0
     requestAnimationFrame(() => {
@@ -399,7 +402,32 @@ export class Editor {
   }
 
   /** Discard cached state (e.g. file changed on disk and needs reload). */
-  forget(id: string): void { this.states.delete(id) }
+  forget(id: string): void {
+    this.states.delete(id)
+    this.scrollMemo.delete(id)
+  }
+
+  /** 关闭标签页后回收：只保留还开着的文档的 EditorState */
+  retain(ids: Set<string>): void {
+    for (const id of Array.from(this.states.keys())) {
+      if (id === this.doc?.id || ids.has(id)) continue
+      this.states.delete(id)
+      this.scrollMemo.delete(id)
+    }
+  }
+
+  /** 超过上限时丢最久没用的（Map 保持插入顺序，最前面就是用得最少的） */
+  private trimStates(): void {
+    while (this.states.size > Editor.MAX_CACHED_STATES) {
+      let victim: string | null = null
+      for (const id of this.states.keys()) {
+        if (id !== this.doc?.id) { victim = id; break }
+      }
+      if (!victim) return
+      this.states.delete(victim)
+      this.scrollMemo.delete(victim)
+    }
+  }
 
   scrollToLine(line: number): void {
     const st = this.view.state
