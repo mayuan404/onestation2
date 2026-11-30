@@ -2,7 +2,7 @@
 name = "onestation2-core"
 version = "0.1.0"
 edition = "2021"
-description = "onestation2 v2 内核：文件 / PTY / 远端 / 文档解析的共享后端"
+description = "onestation2 内核：文件 / PTY / 远端 / 文档解析的共享后端"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
