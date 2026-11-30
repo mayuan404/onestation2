@@ -18,7 +18,12 @@ done
 sleep 0.6
 rm -f "$LOG"
 printf '{"bnb_script":"%s"}' "$SCRIPT" > "$SUPPORT/dev.json"
-open build/onestation2.app
+# 直接跑 bundle 里的可执行文件，不走 LaunchServices：
+# 避免开发副本被注册成同名的第二个 app（和 /Applications 里的正式版抢 Spotlight 结果）
+if [ ! -x "build/onestation2.app/Contents/MacOS/onestation2" ]; then
+  ./build.sh >/dev/null
+fi
+build/onestation2.app/Contents/MacOS/onestation2 >/dev/null 2>&1 &
 for i in $(seq 1 "$TIMEOUT"); do
   sleep 1
   if grep -q "E2E DONE" "$LOG" 2>/dev/null; then

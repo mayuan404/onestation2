@@ -28,7 +28,21 @@
 open build/onestation2.app
 ```
 
-`./build.sh --install` 会装到 `/Applications/onestation2.app`（与线上 OneStation 并存）。
+`./build.sh --install` 会装到 `/Applications/onestation2.app`（与线上 OneStation 并存），并注册到 LaunchServices。
+
+### 安装与「Spotlight 搜不到/不是第一个」
+
+开发构建（`build/onestation2.app`）和正式安装版同名同 bundle id，若两者都被 Spotlight 收录，
+搜索会出现两份，`open -a` 也可能解析到仓库里那份。现在：
+
+- `build.sh` 会在 `build/` 放 `.metadata_never_index`，开发副本不进 Spotlight
+- `scripts/e2e/run.sh` 直接执行 bundle 内的可执行文件，不再用 `open`（不触发 LaunchServices 注册）
+- 正式版安装后执行一次：
+  ```bash
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/onestation2.app
+  mdimport /Applications/onestation2.app
+  ```
+  之后 `mdfind "kMDItemCFBundleIdentifier == 'app.betternotebook.onestation2'"` 只应返回 `/Applications` 这一份。
 
 ## Rust core
 

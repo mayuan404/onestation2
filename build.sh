@@ -17,6 +17,9 @@ else
     exit 1
   fi
 fi
+# 打包出来的开发副本不要进 Spotlight 索引：否则它会和 /Applications 里的正式安装版
+# 同名同 bundle id，搜出来是两份，LaunchServices 还可能优先解析到仓库里这份。
+mkdir -p build && touch build/.metadata_never_index
 echo "==> assembling bundle"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/web"
