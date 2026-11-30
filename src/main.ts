@@ -1088,6 +1088,7 @@ async function removeRoot(root: string): Promise<void> {
   for (const d of S.state.docs.slice()) {
     if (d.path === root || d.path.startsWith(root + '/')) await S.closeDoc(d.id)
   }
+  invoke('fs.unwatch', { root }).catch(() => {})
   S.state.roots = S.state.roots.filter((r) => r !== root)
   S.state.settings.roots = S.state.roots.slice()
   S.saveSettings()
@@ -2057,7 +2058,7 @@ const onFsChange = debounce(async (payload: { paths: string[] }) => {
       }
     } catch {}
   }
-}, 320)
+}, 200)
 
 /* ============================================================
    boot
@@ -2164,8 +2165,21 @@ async function boot(): Promise<void> {
     sidebar.refresh().catch(() => {})
   }
   ;(window as any).__bnbRefreshRemote = refreshRemoteTree
-  window.addEventListener('focus', () => refreshRemoteTree())
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshRemoteTree() })
+  window.addEventListener('focus', () => { refreshRemoteTree(); refreshLocalTreeSoon() })
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { refreshRemoteTree(); refreshLocalTreeSoon() }
+  })
+
+  // 兜底刷新：FSEvents 偶尔会漏（外部卷、权限变化），窗口回焦时补一次，
+  // 2 秒节流，避免频繁重建树。
+  let lastLocalRefresh = 0
+  const refreshLocalTreeSoon = () => {
+    if (S.state.settings.treeTab !== 'local') return
+    const now = Date.now()
+    if (now - lastLocalRefresh < 2000) return
+    lastLocalRefresh = now
+    sidebar.refresh().catch(() => {})
+  }
 
   // 终端连接状态变了（连上/断开/重连）就刷新标签栏的小圆点
   subscribeTermState(() => renderTabsBar())

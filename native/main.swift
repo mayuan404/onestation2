@@ -493,7 +493,7 @@ final class FileWatcher {
         }
         stream = FSEventStreamCreate(nil, cb, &ctx, paths,
                                      FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
-                                     0.25,
+                                     0.15,
                                      UInt32(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer))
         guard let stream else { return }
         FSEventStreamSetDispatchQueue(stream, queue)
@@ -531,7 +531,7 @@ final class FileWatcher {
             self.pending.formUnion(mapped)
             self.timer?.cancel()
             let t = DispatchSource.makeTimerSource(queue: .main)
-            t.schedule(deadline: .now() + 0.12)
+            t.schedule(deadline: .now() + 0.08)
             t.setEventHandler { [weak self] in
                 guard let self else { return }
                 let batch = Array(self.pending)
@@ -552,7 +552,9 @@ final class FileWatcher {
 
 final class Bridge: NSObject, WKScriptMessageHandler {
     weak var webView: WKWebView?
-    var watcher: FileWatcher?
+    /// 每个根目录一个 FSEvents 流。之前只保留「最后一个」，多根工作区里
+    /// 先打开的那些目录就再也收不到变更通知了。
+    private var watchers: [String: FileWatcher] = [:]
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any],
@@ -580,18 +582,25 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     }
 
     func watch(root: String) {
-        // watcher 是可变的引用，统一在主线程换，避免和回调/deinit 抢
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in self?.watch(root: root) }
             return
         }
-        watcher?.stop()
-        watcher = nil
-        guard !root.isEmpty else { return }
-        watcher = FileWatcher(path: root) { [weak self] paths in
+        guard !root.isEmpty, watchers[root] == nil else { return }
+        watchers[root] = FileWatcher(path: root) { [weak self] paths in
             self?.emit("fs.change", ["paths": paths])
         }
     }
+
+    func unwatch(root: String) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.unwatch(root: root) }
+            return
+        }
+        watchers.removeValue(forKey: root)?.stop()
+    }
+
+    var watchedRoots: [String] { Array(watchers.keys).sorted() }
 }
 
 // MARK: - 星图（Local Cosmos）
@@ -1220,6 +1229,12 @@ final class API {
             let root = params["root"] as? String ?? ""
             DispatchQueue.main.async { self.bridge?.watch(root: root) }
             return NSNull()
+        case "fs.unwatch":
+            let root = params["root"] as? String ?? ""
+            DispatchQueue.main.async { self.bridge?.unwatch(root: root) }
+            return NSNull()
+        case "fs.watchStatus":
+            return ["roots": self.bridge?.watchedRoots ?? []]
         case "fs.stat":
             let p = params["path"] as? String ?? ""
             let a = FS.attributes(p) ?? [:]
