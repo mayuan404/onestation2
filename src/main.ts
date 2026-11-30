@@ -131,6 +131,19 @@ let aiPanel: AIPanel
 let browser: FileBrowser
 let previewSearch: PreviewSearch
 const terminals = new Map<string, TermSession>()
+
+/** 把所有终端对齐到「当前可见终端」的尺寸：
+ *  隐藏标签的容器尺寸为 0，自己 fit 不出来；而 tmux 会把会话按最小客户端渲染，
+ *  所以必须把可见终端算出的尺寸推给隐藏的那些，否则切过去只占左上角一块。 */
+function syncTerminalSizes(): void {
+  let target: { cols: number; rows: number } | null = null
+  for (const t of terminals.values()) {
+    const h = t.hostEl
+    if (h && h.clientWidth > 20 && h.clientHeight > 20) target = t.size
+  }
+  if (!target) return
+  for (const t of terminals.values()) t.applySize(target.cols, target.rows)
+}
 const ptyCaptures = new Map<string, string>()
 // 所有 PTY 的最近输出（含交互式终端），SSH 退出码 255 时用来判断失败原因
 const ptyRecent = new Map<string, string>()
@@ -769,6 +782,7 @@ function syncActive(): void {
     ui.viewSwitch.style.display = 'none'
     const s = doc ? terminals.get(doc.id) : null
     s?.mount()
+    window.setTimeout(syncTerminalSizes, 120)
     setTimeout(() => s?.focus(), 30)
     updateTreeActive()
     renderStatus()
@@ -2188,7 +2202,10 @@ async function boot(): Promise<void> {
   subscribeTermState(() => renderTabsBar())
 
   // 兜底：窗口尺寸变化（含进出全屏、换显示器）时让所有终端重新 fit
-  window.addEventListener('resize', () => { for (const t of terminals.values()) t.refitSoon() })
+  window.addEventListener('resize', () => {
+    for (const t of terminals.values()) t.refitSoon()
+    window.setTimeout(syncTerminalSizes, 150)
+  })
 
   S.subscribe((kind) => {
     if (kind === 'active' || kind === 'docs') saveSession()
@@ -2260,7 +2277,8 @@ async function boot(): Promise<void> {
     // 全屏切换时视口尺寸会变两次（动画中 + 动画后），这里主动补一次重排，
     // 免得 pty 停在中间尺寸上、tmux 状态行又错位。
     for (const t of terminals.values()) t.refitSoon()
-    window.setTimeout(() => { for (const t of terminals.values()) t.refitSoon() }, 350)
+    window.setTimeout(() => { for (const t of terminals.values()) t.refitSoon(); syncTerminalSizes() }, 150)
+    window.setTimeout(() => { for (const t of terminals.values()) t.refitSoon(); syncTerminalSizes() }, 400)
   })
   onEvent('pty.data', (payload: any) => {
     if (payload?.id && ptyCaptures.has(payload.id)) {

@@ -46,6 +46,14 @@ final class PTYSession {
 
         if child == 0 {
             // 子进程：只做 async-signal-safe 的事，然后 exec
+            // 关键：fork 自 DispatchQueue 线程会继承它的信号屏蔽字（libdispatch 屏蔽了
+            // SIGWINCH 等信号）。不在这里清空的话，ssh 收不到 SIGWINCH，
+            // 就不会发 window-change —— 远端 pty 永远停在打开时的尺寸，tmux 跟着错位。
+            var empty = sigset_t()
+            sigemptyset(&empty)
+            _ = pthread_sigmask(SIG_SETMASK, &empty, nil)
+            _ = signal(SIGWINCH, SIG_DFL)
+            _ = signal(SIGPIPE, SIG_DFL)
             if let cwdC { _ = chdir(cwdC) }
             execve(progC, argv, envp)
             _exit(127)

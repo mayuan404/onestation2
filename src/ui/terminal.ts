@@ -299,6 +299,20 @@ export class TermSession {
   /** 供外部（窗口 resize / 全屏切换）触发的重排 */
   refitSoon(): void { this.scheduleRefit() }
 
+  /** 容器元素：隐藏状态下 clientWidth 为 0，外面据此判断哪块终端可以用来算尺寸 */
+  get hostEl(): HTMLElement { return this.body }
+
+  get size(): { cols: number; rows: number } { return { cols: this.term.cols, rows: this.term.rows } }
+
+  /** 隐藏的终端量不到尺寸（clientWidth=0），由可见终端算好后统一推给它。
+   *  否则 tmux 会因为「还有个小尺寸客户端」把整个会话按小的渲染，
+   *  切到那个标签就只占左上角一块。 */
+  applySize(cols: number, rows: number): void {
+    if (this.disposed || cols < 2 || rows < 2) return
+    if (this.term.cols === cols && this.term.rows === rows) return
+    try { this.term.resize(cols, rows) } catch {}
+  }
+
   private scheduleRefit(): void {
     if (this.disposed || !this.opened) return
     if (this.refitTimer) window.clearTimeout(this.refitTimer)

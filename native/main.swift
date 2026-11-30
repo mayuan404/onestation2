@@ -877,6 +877,27 @@ final class API {
                 DispatchQueue.main.async { NSWorkspace.shared.open(URL(fileURLWithPath: opener)) }
             }
             return NSNull()
+        case "ui.toggleFullscreen":
+            // 调试用：等价于菜单「进入全屏幕」（⌃⌘F）
+            return onMain {
+                guard let win = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first else { return NSNull() }
+                win.toggleFullScreen(nil)
+                return NSNull()
+            }
+
+        case "ui.setContentSize":
+            // 调试用：直接改窗口内容尺寸，方便复现「全屏切换后终端尺寸不同步」
+            let w = params["w"] as? Double ?? 1200
+            let h = params["h"] as? Double ?? 800
+            return onMain {
+                guard let win = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first else { return NSNull() }
+                var frame = win.frame
+                let target = win.frameRect(forContentRect: NSRect(x: 0, y: 0, width: w, height: h))
+                frame.size = target.size
+                win.setFrame(frame, display: true, animate: false)
+                return NSNull()
+            }
+
         case "ui.zoomWindow":
             return onMain {
                 guard let w = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first else { return NSNull() }
