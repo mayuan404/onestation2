@@ -737,6 +737,20 @@ function scrollTo(article: HTMLElement, target: Element): void {
 // 预览滚动位置：切到别的 tab 再回来时，要回到原来的位置而不是顶部
 const previewScrollMemo = new Map<string, number>()
 
+/** 记住当前预览的滚动位置。宿主准备丢弃 DOM 时应先调它，
+ *  否则下一次 renderPreview 会把「被清空后的 0」当成上次位置写回 memo，
+ *  表现就是切回 md 标签跳到头部。 */
+export function memoPreviewScroll(host: HTMLElement): void {
+  const id = (host as any).__docId as string | undefined
+  const sc = host.querySelector('.preview-scroll') as HTMLElement | null
+  if (id && sc) previewScrollMemo.set(id, sc.scrollTop)
+}
+
+/** 丢掉 DOM 时同时清掉文档标记：下次渲染才会走 memo，而不是「同一文档沿用 prevScroll」 */
+export function resetPreviewDoc(host: HTMLElement): void {
+  ;(host as any).__docId = undefined
+}
+
 export function renderPreview(host: HTMLElement, doc: Doc | null): void {
   const prevId = (host as any).__docId as string | undefined
   const prevScroll = (host.querySelector('.preview-scroll') as HTMLElement | null)?.scrollTop ?? 0

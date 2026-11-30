@@ -12,7 +12,7 @@ import type { BlameInfo } from './editor/editor'
 import { errorPanel } from './ui/overlays'
 import type { Doc } from './lib/store'
 import { Editor } from './editor/editor'
-import { renderPreview, renderEmpty } from './preview/preview'
+import { renderPreview, renderEmpty, memoPreviewScroll, resetPreviewDoc } from './preview/preview'
 import { initScrollSync } from './preview/scroll-sync'
 import { AIPanel } from './ui/ai'
 import { FileBrowser } from './ui/browser'
@@ -700,6 +700,9 @@ function mountGitTab(doc: Doc): void {
 function releasePreviewDom(): void {
   if (!ui.previewHost) return
   if (!ui.previewHost.childElementCount && !previewDocId) return
+  // 先把滚动位置记进 memo，再丢 DOM；否则清空后的 0 会被当成「上次位置」
+  memoPreviewScroll(ui.previewHost)
+  resetPreviewDoc(ui.previewHost)
   ui.previewHost.innerHTML = ''
   previewDocId = ''
   previewText = ''

@@ -9,6 +9,25 @@ SCRIPT=$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")
 SUPPORT="$HOME/Library/Application Support/onestation2"
 LOG="$HOME/Library/Logs/onestation2.log"
 mkdir -p "$SUPPORT"
+
+# 上一次测试留下的草稿会在启动时弹「发现未保存的草稿」对话框，
+# 把模态层盖住，后续断言（.modal h3 之类）就会命中错的那一个。
+# 跑测试期间把用户的 drafts 暂存起来，结束后原样放回。
+STASH=""
+if [ -d "$SUPPORT/drafts" ]; then
+  STASH="$(mktemp -d)/drafts"
+  mv "$SUPPORT/drafts" "$STASH"
+fi
+restore_drafts() {
+  if [ -n "$STASH" ] && [ -d "$STASH" ]; then
+    # 测试期间新写出来的草稿挪到一边，再把用户原来的放回去
+    if [ -d "$SUPPORT/drafts" ]; then
+      mv "$SUPPORT/drafts" "$(dirname "$STASH")/drafts-from-test"
+    fi
+    mv "$STASH" "$SUPPORT/drafts"
+  fi
+}
+trap restore_drafts EXIT
 killall onestation2 2>/dev/null || true
 # 等旧实例真的退出，不然 open 只会把还在关闭的进程激活，脚本不会重跑
 for _ in $(seq 1 25); do
