@@ -781,7 +781,13 @@ export function renderPreview(host: HTMLElement, doc: Doc | null): void {
     installCopyToNative(host)
   }
   const sc = host.querySelector('.preview-scroll') as HTMLElement | null
-  if (sc) sc.scrollTop = prevId === doc.id ? prevScroll : (previewScrollMemo.get(doc.id) ?? 0)
+  if (sc) {
+    // DOM 被清过（prevSc 不存在）时 prevScroll 是假的 0，必须走 memo；
+    // 只有「同一份 DOM 连续渲染」才沿用 DOM 上的实时位置。
+    const target = prevSc ? (prevId === doc.id ? prevScroll : (previewScrollMemo.get(doc.id) ?? 0))
+                          : (previewScrollMemo.get(doc.id) ?? 0)
+    sc.scrollTop = target
+  }
   ;(host as any).__docId = doc.id
   // 预览重建后重新绑定滚动同步（容器是新的，旧锚点也失效了）
   refreshScrollSync()

@@ -91,14 +91,14 @@ function updatePreview(force = false): void {
   const doc = S.activeDoc()
   if (!doc) {
     previewSearch?.close()
-    if (previewDocId) { clear(ui.previewHost); previewDocId = ''; previewText = '' }
+    if (previewDocId) dropPreviewDom()
     return
   }
   if (doc.view !== 'preview' || !['md', 'csv', 'json'].includes(doc.kind)) previewSearch?.close()
   const show = doc.view !== 'edit' || !doc.editable
   if (!show) {
     previewSearch?.close()
-    if (previewDocId) { clear(ui.previewHost); previewDocId = ''; previewText = '' }
+    if (previewDocId) dropPreviewDom()
     return
   }
   if (!force && previewDocId === doc.id && previewText === doc.text) return
@@ -106,7 +106,7 @@ function updatePreview(force = false): void {
   previewText = doc.text
   // 超大文档实时渲染预览会拖慢输入，改为手动触发
   if ((doc.kind === 'md' || doc.kind === 'csv') && doc.text.length > 300_000) {
-    clear(ui.previewHost)
+    dropPreviewDom()
     const box = el('div', { class: 'preview-hold' },
       el('p', {}, `文档较大（${Math.round(doc.text.length / 1024)} KB），已暂停实时预览`),
       el('p', { class: 'dim' }, '继续输入不受影响，需要时点下面的按钮渲染一次'))
@@ -710,6 +710,17 @@ function mountGitTab(doc: Doc): void {
  *  它会在切回去时重建，留着只是白占内存。
  *  注意：必须同时清掉 updatePreview 的缓存标记，否则切回来时会命中
  *  「previewDocId === doc.id && previewText === doc.text」的短路，预览直接空白。 */
+/** 丢掉预览 DOM 的统一入口：先记滚动位置，再清 DOM 和文档标记。
+ *  直接 clear() 会留下陈旧的 __docId，下次渲染会拿「清空后的 0」当下次位置。 */
+function dropPreviewDom(): void {
+  if (!ui.previewHost) return
+  memoPreviewScroll(ui.previewHost)
+  resetPreviewDoc(ui.previewHost)
+  ui.previewHost.innerHTML = ''
+  previewDocId = ''
+  previewText = ''
+}
+
 function releasePreviewDom(): void {
   if (!ui.previewHost) return
   if (!ui.previewHost.childElementCount && !previewDocId) return
@@ -862,7 +873,7 @@ function syncActive(): void {
   if (!doc && !locked) {
     const recents = S.state.settings.recent.map((p) => ({ path: p, name: basename(p) }))
     renderEmpty(ui.emptyHost, openFolder, recents, openWorkspace, samplesPath ? () => openWorkspace(samplesPath) : undefined)
-    clear(ui.previewHost)
+    dropPreviewDom()
   }
 
   if (doc && !locked) updatePreview()

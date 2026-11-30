@@ -1,5 +1,27 @@
 # 更新记录
 
+## 1.0.7
+
+### 收口：预览滚动位置在所有切换路径上的一致性
+
+把「丢预览 DOM」的入口统一成 `dropPreviewDom()`（记位置 → 清 `__docId` → 清 DOM），
+替换掉 `updatePreview` 里四处裸 `clear(ui.previewHost)`。裸 clear 会留下陈旧的 `__docId`，
+下次渲染时 `renderPreview` 会认为「还是同一份 DOM」，把清空后的 0 当上次位置。
+
+`renderPreview` 恢复位置时也区分两种情况：DOM 还在就沿用实时位置，DOM 被清过就只用 memo。
+
+### 覆盖的切换路径（实测）
+
+| 路径 | 结果 |
+|---|---|
+| md ↔ md | 保持 |
+| md ↔ yaml（编辑器，预览面板 display:none） | 保持 |
+| md ↔ 终端 | 保持 |
+| md ↔ csv / json / html / txt / 图片 | 保持 |
+| md 视图 edit ↔ preview | 保持 |
+| md → 超大文件（>300KB 的占位预览）→ 回 | 保持 |
+
+
 ## 1.0.6
 
 ### 修复：md ↔ 编辑器标签来回切，预览回顶部
