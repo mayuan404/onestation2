@@ -93,6 +93,53 @@ const indentGuidesExtension = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations }
 )
 
+// ---------- YAML 标量着色 ----------
+// lezer-yaml 把无引号标量统一标成 content，于是 true / 0.4 / null 和普通字符串同色，
+// 整屏只有「键蓝、值白」两种颜色，层级和类型都糊在一起。
+// 这里按值的内容补一层判定：布尔、null、数字各给一个颜色（对齐 VSCode 的 YAML 观感）。
+const YAML_NUM = /^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/
+const YAML_BOOL = /^(true|false)$/i
+const YAML_NULL = /^(null|~)$/i
+
+function buildYamlScalars(view: EditorView): DecorationSet {
+  const out = []
+  for (const range of view.visibleRanges) {
+    let pos = range.from
+    while (pos <= range.to) {
+      const line = view.state.doc.lineAt(pos)
+      const text = line.text
+      const m = /^(\s*(?:-\s+)?)([^:#\s][^:#]*?)\s*:/.exec(text)
+      if (m) {
+        const colon = text.indexOf(':', m[1].length + m[2].length)
+        if (colon >= 0) {
+          const after = text.slice(colon + 1)
+          const lead = (after.match(/^\s+/) ?? [''])[0].length
+          const value = after.slice(lead).replace(/\s+$/, '')
+          // 引号字符串 / 块标量 / 锚点别名交给 lezer 自己的标签
+          if (value && !/^["'|>{[&*!]/.test(value)) {
+            const cls = YAML_BOOL.test(value) ? 'tok-bool' : YAML_NULL.test(value) ? 'tok-null' : YAML_NUM.test(value) ? 'tok-num' : ''
+            if (cls) {
+              const start = line.from + colon + 1 + lead
+              out.push(Decoration.mark({ class: cls }).range(start, start + value.length))
+            }
+          }
+        }
+      }
+      pos = line.to + 1
+    }
+  }
+  return Decoration.set(out, true)
+}
+
+const yamlScalarExtension = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+    constructor(view: EditorView) { this.decorations = buildYamlScalars(view) }
+    update(u: ViewUpdate) { if (u.docChanged || u.viewportChanged) this.decorations = buildYamlScalars(u.view) }
+  },
+  { decorations: (v) => v.decorations }
+)
+
 const setBlameEffect = StateEffect.define<BlameInfo | null>()
 
 class BlameWidget extends WidgetType {
@@ -219,6 +266,7 @@ export class Editor {
   private bigTimer: any = null
   private doc: Doc | null = null
   private langComp = new Compartment()
+  private yamlComp = new Compartment()
   private wrapComp = new Compartment()
   private themeComp = new Compartment()
   private states = new Map<string, EditorState>()
@@ -264,6 +312,7 @@ export class Editor {
       indentGuidesExtension,
       this.themeComp.of(baseTheme(dark)),
       this.langComp.of(lang ?? []),
+      this.yamlComp.of([]),
       this.wrapComp.of([]),
       blameField,
       EditorView.domEventHandlers({
@@ -361,6 +410,10 @@ export class Editor {
   }
 
   private loadLanguage(doc: Doc): void {
+    const ext = (doc.ext || '').toLowerCase()
+    const isYaml = ext === 'yaml' || ext === 'yml'
+    this.view.dom.dataset.lang = ext
+    this.view.dispatch({ effects: this.yamlComp.reconfigure(isYaml ? yamlScalarExtension : []) })
     const loader = langLoader(doc.ext)
     const token = ++this.langToken
     if (!loader) {

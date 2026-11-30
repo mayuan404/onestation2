@@ -58,8 +58,8 @@ export const THEMES: ThemeDef[] = [
       over: {
         panel: '#1F232A', panel2: '#262B33', elev: '#2C323B',
         fg2: '#9CA3AD', fg3: '#7A828D',
-        com: '#6B7280', op: '#88A9C4', tag: '#D96C75', attr: '#DDB97A', const: '#DDB97A',
-        prop: '#93B4E6', val: '#C9CFD8',
+        com: '#7C8794', op: '#88A9C4', tag: '#D96C75', attr: '#DDB97A', const: '#DDB97A',
+        prop: '#9CC4F0', val: '#C9CFD8',
         line: 'rgba(255,255,255,.06)', lineStrong: 'rgba(255,255,255,.12)'
       }
     }),
@@ -349,9 +349,10 @@ export function applyTheme(id: string, iconSet = currentIconSet): void {
   set('--syn-type', type)
   set('--syn-var', t.fg)
   // 键名（YAML/JSON/对象的 property）给一个独立色，否则和正文同色，结构看不出来
-  set('--syn-prop', o.prop ?? (dark ? mix(t.accent, t.fg, 0.35) : mix(t.accent, t.fg, 0.15)))
+  // 键名要比正文更亮一档（VSCode 的 YAML 就是这个观感）：太暗会让"值"抢走注意力
+  set('--syn-prop', o.prop ?? (dark ? mix(t.accent, t.fg, 0.62) : mix(t.accent, t.fg, 0.15)))
   set('--syn-val', o.val ?? t.fg)
-  set('--indent-guide', o.guide ?? alpha(t.fg, dark ? 0.11 : 0.12))
+  set('--indent-guide', o.guide ?? alpha(t.fg, dark ? 0.16 : 0.14))
   set('--syn-op', o.op ?? mix(t.accent, t.fg, 0.35))
   set('--syn-tag', o.tag ?? kw)
   set('--syn-attr', o.attr ?? type)

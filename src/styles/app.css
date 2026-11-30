@@ -798,6 +798,21 @@ button.ghost:hover { background: var(--panel-2); color: var(--fg); }
 .tok-attr { color: var(--syn-attr); }
 .tok-prop { color: var(--syn-prop, var(--syn-attr)); }
 .tok-val { color: var(--syn-val, var(--fg)); }
+.tok-bool { color: var(--syn-fn); }
+.tok-null { color: var(--fg-3); font-style: italic; }
+/* YAML 里冒号、横杠只是结构，压低一点，别和内容抢 */
+.cm-editor[data-lang="yaml"] .tok-punct { color: var(--fg-3); }
+
+/* YAML 专题配色：对齐 VSCode Dark+ 的 YAML 高亮，让键/值/类型/注释各成一层。
+   只作用于 YAML（其他语言仍用主题的 syn-* 色），深色主题下生效。 */
+html[data-theme="dark"] :is(.cm-editor[data-lang="yaml"], .cm-editor[data-lang="yml"], .cm-editor[data-lang="json"]) .tok-prop { color: #9CDCFE; }
+html[data-theme="dark"] :is(.cm-editor[data-lang="yaml"], .cm-editor[data-lang="yml"], .cm-editor[data-lang="json"]) .tok-str { color: #CE9178; }
+html[data-theme="dark"] :is(.cm-editor[data-lang="yaml"], .cm-editor[data-lang="yml"], .cm-editor[data-lang="json"]) .tok-num { color: #B5CEA8; }
+html[data-theme="dark"] :is(.cm-editor[data-lang="yaml"], .cm-editor[data-lang="yml"], .cm-editor[data-lang="json"]) .tok-bool,
+html[data-theme="dark"] :is(.cm-editor[data-lang="yaml"], .cm-editor[data-lang="yml"], .cm-editor[data-lang="json"]) .tok-null { color: #569CD6; font-style: normal; }
+html[data-theme="dark"] :is(.cm-editor[data-lang="yaml"], .cm-editor[data-lang="yml"], .cm-editor[data-lang="json"]) .tok-com { color: #6A9955; font-style: italic; }
+html[data-theme="dark"] :is(.cm-editor[data-lang="yaml"], .cm-editor[data-lang="yml"], .cm-editor[data-lang="json"]) .tok-punct { color: #808080; }
+html[data-theme="dark"] :is(.cm-editor[data-lang="yaml"], .cm-editor[data-lang="yml"], .cm-editor[data-lang="json"]) .tok-val { color: #D4D4D4; }
 .tok-const { color: var(--syn-const); }
 .tok-heading { color: var(--syn-fn); font-weight: 700; }
 .tok-link { color: var(--accent); }
