@@ -1,5 +1,30 @@
 # 更新记录
 
+## 1.0.2
+
+### 修复：SSH 终端「一直显示连接中」，tmux 复制因此失效
+
+`TermSession.mount()` 用 `requestAnimationFrame` 去启动连接。窗口不在前台（或被遮挡 / 切到别的 Space）时，
+WebKit 会把 rAF 节流到十几秒甚至几十秒 —— 实测这次是 **29 秒后才真正 spawn ssh**。
+表现就是打开 SSH 标签一直「连接中…」，tmux 根本没 attach，自然也就没有 OSC 52 复制。
+
+修复：rAF 负责「布局已就绪」的快速路径，另加 120ms 的 `setTimeout` 兜底，谁先到谁启动。
+
+另外清理了测试期间遗留的 4 个 tmux 客户端（父进程已被杀、只剩孤儿 ssh 连着），
+这类僵尸客户端会让 tmux 的复制路由此刻指向一个没人读的 pty。
+
+### 验证
+
+修复后同一套端到端脚本（app 的 SSH 终端 → tmux attach → 注入鼠标选择）：
+
+```
+PTY OSC52 len=2220 head=.]52;;Y2x1ZGV...
+OSC52 copied bytes=24
+```
+
+系统剪贴板确实拿到了选中的文本；修复前同一脚本里 ssh 起来要 29 秒，此时 tmux 还没 attach。
+
+
 ## 1.0.1
 
 ### 修复：Markdown 切换标签后预览跳回顶部

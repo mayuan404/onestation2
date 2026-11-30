@@ -291,10 +291,18 @@ export class TermSession {
       this.opened = true
       this.term.open(this.body)
     }
-    requestAnimationFrame(() => {
+    // 注意：窗口不在前台时 WebKit 会把 requestAnimationFrame 节流到几十秒，
+    // 之前就是「打开 SSH 标签后一直显示连接中」，因为 start() 被 rAF 拖住了。
+    // 这里用 rAF 保证布局已就绪，同时挂一个 setTimeout 兜底，谁先到谁启动。
+    let booted = false
+    const boot = () => {
+      if (booted || this.disposed) return
+      booted = true
       this.refit()
       if (!this.started) { this.started = true; void this.start() }
-    })
+    }
+    requestAnimationFrame(boot)
+    window.setTimeout(boot, 120)
   }
 
   usedSecret = false
