@@ -35,7 +35,9 @@ open build/onestation2.app
 开发构建（`build/onestation2.app`）和正式安装版同名同 bundle id，若两者都被 Spotlight 收录，
 搜索会出现两份，`open -a` 也可能解析到仓库里那份。现在：
 
-- `build.sh` 会在 `build/` 放 `.metadata_never_index`，开发副本不进 Spotlight
+- `build.sh` 会在 `build/` 放 `.metadata_never_index`（实测对已存在的索引不生效，
+  所以**发布/安装完要顺手把 `build/onestation2.app` 移走**，否则搜索里仍会出现两份；
+  e2e 的 `run.sh` 发现产物缺失会自动重建）
 - `scripts/e2e/run.sh` 直接执行 bundle 内的可执行文件，不再用 `open`（不触发 LaunchServices 注册）
 - 正式版安装后执行一次：
   ```bash
