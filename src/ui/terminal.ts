@@ -280,9 +280,31 @@ export class TermSession {
       invoke('pty.write', { id: this.ptyId, data: b64(new TextEncoder().encode(d)) }).catch(() => {})
     })
     this.term.onResize(({ cols, rows }) => {
+      if (cols === this.lastCols && rows === this.lastRows) return
+      this.lastCols = cols
+      this.lastRows = rows
       if (!this.ptyId) return
       invoke('pty.resize', { id: this.ptyId, cols, rows }).catch(() => {})
     })
+  }
+
+  private ro?: ResizeObserver
+  private refitTimer = 0
+  private lastCols = 0
+  private lastRows = 0
+
+  /** 容器尺寸变化（窗口缩放、拖侧栏、切标签）后重新 fit 并同步给 pty。
+   *  没有这一步时，pty 还按旧尺寸画：tmux 的状态行/重绘会错位，
+   *  表现为终端「疯狂刷屏」——状态行被当成正文一行行写下来。 */
+  private scheduleRefit(): void {
+    if (this.disposed || !this.opened) return
+    if (this.refitTimer) window.clearTimeout(this.refitTimer)
+    this.refitTimer = window.setTimeout(() => {
+      this.refitTimer = 0
+      if (this.disposed || !this.opened) return
+      if (this.body.clientWidth < 20 || this.body.clientHeight < 20) return
+      this.refit()
+    }, 80)
   }
 
   mount(): void {
@@ -303,6 +325,10 @@ export class TermSession {
     }
     requestAnimationFrame(boot)
     window.setTimeout(boot, 120)
+    if (!this.ro && typeof ResizeObserver !== 'undefined') {
+      this.ro = new ResizeObserver(() => this.scheduleRefit())
+      this.ro.observe(this.body)
+    }
   }
 
   usedSecret = false
@@ -536,6 +562,9 @@ export class TermSession {
   dispose(): void {
     liveSessions.delete(this)
     this.disposed = true
+    if (this.refitTimer) { window.clearTimeout(this.refitTimer); this.refitTimer = 0 }
+    this.ro?.disconnect()
+    this.ro = undefined
     if (this.ptyId) invoke('pty.close', { id: this.ptyId }).catch(() => {})
     this.term.dispose()
     this.el.remove()

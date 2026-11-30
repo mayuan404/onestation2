@@ -1,5 +1,25 @@
 # 更新记录
 
+## 1.0.3
+
+### 修复：终端尺寸变化后 tmux 状态行「疯狂刷屏」
+
+现象：跑着 tmux 的终端突然整屏都是 `[chat] 0:[tmux]*`，像是状态行被一行行当成正文写下来。
+
+根因不是 tmux：整个前端**没有任何窗口/容器 resize 监听**（只有 git 面板 clamp 了自己的高度）。
+拖侧栏、缩放窗口、切标签后，pty 还按旧尺寸绘制；tmux 按旧宽度画状态行，
+与新视口宽度不一致 → 换行 + 滚动，于是一遍遍刷出来。
+
+修复：`TermSession.mount()` 挂 `ResizeObserver`（80ms 防抖），容器尺寸变了就
+`refit()` → xterm `onResize` → `pty.resize`；`onResize` 里做了去重避免无意义 IPC；
+`dispose()` 里断开观察器。
+
+### 验证
+
+侧栏 380px → 120px，终端列数 166 → 197，服务端 tmux client 尺寸同步从 156x45 变为 170x50，
+不再刷屏。已经被刷乱的屏幕按 `Ctrl-L` 或 `tmux refresh-client -S` 重绘一次即可。
+
+
 ## 1.0.2
 
 ### 修复：SSH 终端「一直显示连接中」，tmux 复制因此失效
