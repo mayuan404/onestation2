@@ -2187,6 +2187,9 @@ async function boot(): Promise<void> {
   // 终端连接状态变了（连上/断开/重连）就刷新标签栏的小圆点
   subscribeTermState(() => renderTabsBar())
 
+  // 兜底：窗口尺寸变化（含进出全屏、换显示器）时让所有终端重新 fit
+  window.addEventListener('resize', () => { for (const t of terminals.values()) t.refitSoon() })
+
   S.subscribe((kind) => {
     if (kind === 'active' || kind === 'docs') saveSession()
     if (kind === 'active') refreshRemoteTree()
@@ -2254,6 +2257,10 @@ async function boot(): Promise<void> {
   onEvent('fs.change', (payload) => onFsChange(payload))
   onEvent('ui.fullscreen', (payload: any) => {
     document.documentElement.classList.toggle('fullscreen', !!payload?.value)
+    // 全屏切换时视口尺寸会变两次（动画中 + 动画后），这里主动补一次重排，
+    // 免得 pty 停在中间尺寸上、tmux 状态行又错位。
+    for (const t of terminals.values()) t.refitSoon()
+    window.setTimeout(() => { for (const t of terminals.values()) t.refitSoon() }, 350)
   })
   onEvent('pty.data', (payload: any) => {
     if (payload?.id && ptyCaptures.has(payload.id)) {

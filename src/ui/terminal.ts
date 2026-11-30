@@ -296,6 +296,9 @@ export class TermSession {
   /** 容器尺寸变化（窗口缩放、拖侧栏、切标签）后重新 fit 并同步给 pty。
    *  没有这一步时，pty 还按旧尺寸画：tmux 的状态行/重绘会错位，
    *  表现为终端「疯狂刷屏」——状态行被当成正文一行行写下来。 */
+  /** 供外部（窗口 resize / 全屏切换）触发的重排 */
+  refitSoon(): void { this.scheduleRefit() }
+
   private scheduleRefit(): void {
     if (this.disposed || !this.opened) return
     if (this.refitTimer) window.clearTimeout(this.refitTimer)
