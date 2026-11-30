@@ -48,15 +48,17 @@ const T = (
 export const THEMES: ThemeDef[] = [
   // 对标 Termius 的一版：6 阶中性灰（panel 比 bg 浅）+ 三档文字对比度 13.9/7.0/4.6
   // 关键词：少边框、靠明度分层、单一强调色。终端底色比 UI 再深一档。
-  T('termius-dark', 'Termius · Dark', true, '#17191D', '#E8EAED', '#6E9BFF',
-    ['#C792EA', '#A5D6A7', '#E5B567', '#82AAFF', '#FFCB6B'], {
-      termBg: '#14161A',
-      ansi: ['#1C2026', '#E06C75', '#98C379', '#E5C07B', '#61AFEF', '#C678DD', '#56B6C2', '#C8CDD4',
-             '#3B4048', '#FF7B86', '#A9E08A', '#F2CC86', '#7FC0FF', '#D896F0', '#6FCFDB', '#FFFFFF'],
+  // 对比度按「长时间盯屏不刺眼」来配：正文 11:1（Termius 也在这个区间），
+  // 而不是之前的 14:1 —— 纯白感在深色底上盯久了会累。
+  T('termius-dark', 'Termius · Dark', true, '#1A1D22', '#CDD3DB', '#6E9BFF',
+    ['#C3A0E8', '#9CCB9E', '#DDB97A', '#8AA9F0', '#E0BE7C'], {
+      termBg: '#181B20',
+      ansi: ['#22262C', '#D96C75', '#8FBF85', '#D8B36E', '#79A6E8', '#BE8CD6', '#5FAEB8', '#B9C0C9',
+             '#3E444D', '#F0787F', '#A3D69A', '#EBC98A', '#93B8FF', '#D3A0E8', '#78C6CF', '#E6E9ED'],
       over: {
-        panel: '#1B1E23', panel2: '#22262C', elev: '#282D34',
-        fg2: '#A8AEB8', fg3: '#868D97',
-        com: '#6E7681', op: '#7FB3D5', tag: '#E06C75', attr: '#E5B567', const: '#E5B567',
+        panel: '#1F232A', panel2: '#262B33', elev: '#2C323B',
+        fg2: '#9CA3AD', fg3: '#7A828D',
+        com: '#6B7280', op: '#88A9C4', tag: '#D96C75', attr: '#DDB97A', const: '#DDB97A',
         line: 'rgba(255,255,255,.06)', lineStrong: 'rgba(255,255,255,.12)'
       }
     }),
