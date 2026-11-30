@@ -66,6 +66,8 @@ pub fn list(params: &Value) -> Result<Value, RpcError> {
                 .map(|e| e.to_string_lossy().to_lowercase())
                 .unwrap_or_default()
         };
+        // 加密目录在父目录列表里要带上标记，否则侧边栏不会显示锁、也点不出解锁流程
+        let vault = is_dir && full.join(".bnbook-vault").exists();
         out.push(json!({
             "name": name,
             "displayName": display,
@@ -76,9 +78,9 @@ pub fn list(params: &Value) -> Result<Value, RpcError> {
             "encrypted": encrypted,
             "ext": ext,
             "hidden": display.starts_with('.'),
-            "vault": false,
-            "inVault": false,
-            "vaultRoot": ""
+            "vault": vault,
+            "inVault": false,   // 与 Swift 一致：列出父目录时，加密目录本身不算「在加密目录内」
+            "vaultRoot": String::new()
         }));
     }
 

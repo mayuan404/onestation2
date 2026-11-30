@@ -738,7 +738,8 @@ final class API {
         if CoreBridge.shared.available, coreMethods.contains(method) {
             let target = (params["path"] as? String) ?? (params["from"] as? String) ?? ""
             if !target.isEmpty, !target.hasPrefix("ssh://"), !target.hasSuffix(".bnenc"),
-               FS.vaultRoot(for: target) == nil,
+               !FS.isVaultRoot(target),          // 锁定的加密目录本身必须留在 Swift 侧
+               FS.vaultRoot(for: target) == nil, // 加密目录内部的路径同理
                let handled = CoreBridge.shared.tryHandle(method, params) {
                 if CoreBridge.trace { appLog("CORE 接管 \(method) \(target)") }
                 return handled

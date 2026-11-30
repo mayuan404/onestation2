@@ -172,3 +172,40 @@ ONESTATION_CORE=1 ONESTATION_CORE_PTY=1 ONESTATION_CORE_LOG=1   ./build/onestati
 3. **文件树无虚拟化**：大目录一次性建 DOM。
 4. **内核 IPC 是同步阻塞**（800 ms 超时）：批量 fs 调用会占主线程，建议改异步队列 + 合并请求。
 5. **软重启自愈**：能清 bmalloc 碎片，但会断终端；建议有终端时提示、无终端自动。
+
+## 加密目录 / 远端 SSH 实测（2026-11-30，core 开关各跑一遍）
+
+测试目标：`10.117.129.244`（root，本机 ssh 密钥可直连）；加密目录建在工作区 `~/up/work/vault-test`。
+
+### 发现并修复的一个安全级路由漏洞
+
+内核路由守卫原来只判断 `FS.vaultRoot(for: target) == nil`，但 `vaultRoot` 是从**父目录**往上找标记的，
+所以「加密目录本身」不命中 —— 于是 `fs.list` 被 Rust 接管，**锁定的加密目录照样能列目录**（文件名泄露，
+且绕过了 Swift 侧的「目录已锁定」判断）。
+
+修复：守卫增加 `!FS.isVaultRoot(target)`，加密目录本身与内部路径全部回落 Swift。
+验证：修复后日志里 `CORE 接管 ...vault-test` 只在 `vault.remove` 之后出现（那时已是普通目录）。
+
+### 另外对齐的一处行为差异
+
+Rust `fs.list` 起初把加密目录标成 `inVault: true`，而线上版本是 `vault: true, inVault: false, vaultRoot: ""`。
+已按线上语义改回，父目录列表两边完全一致。
+
+### 结果（core on / off 各 12 项，全 PASS）
+
+| 检查 | core on | core off |
+|---|---|---|
+| 锁定状态下 list 被拒（"目录已锁定"） | PASS | PASS |
+| 解锁后 list 显示明文文件名 | PASS | PASS |
+| 列表里 encrypted 标记 + `.bnenc` 路径 | PASS | PASS |
+| 读加密文件能解密 | PASS | PASS |
+| 重新加锁后再次拒绝 | PASS | PASS |
+| `vault.remove` 还原明文 | PASS | PASS |
+| 父目录列表标记 vault 目录 | PASS | PASS |
+| 远端 `fs.list`（37 项，~130ms） | PASS | PASS |
+| 远端 `fs.read`（/etc/hostname → sw_dev） | PASS | PASS |
+| 远端 `fs.write` + 回读 | PASS | PASS |
+| `remote.exec`（EXIT 0，stdout 正确） | PASS | PASS |
+| 全程无 vault 路径进入内核 | PASS | PASS |
+
+测试用的加密目录已还原为明文并移入废纸篓，工作区未留下带测试密码的目录。
