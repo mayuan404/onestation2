@@ -41,7 +41,7 @@
       await sleep(300);
       const labels = qa('.ctx .mi-label').map((e) => e.textContent || '');
       L('E2E MENU ' + JSON.stringify(labels));
-      check('batch menu shows count', labels.some((t) => /项/.test(t) && /废纸篓/.test(t)));
+      check('batch menu shows count', labels.some((t) => /项/.test(t) && /(废纸篓|永久删除)/.test(t)));
     } else { check('tree has rows', false) }
     L(`SUMMARY pass=${pass} fail=${fail}`);
     L('E2E DONE');

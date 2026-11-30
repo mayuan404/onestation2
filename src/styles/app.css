@@ -796,7 +796,8 @@ button.ghost:hover { background: var(--panel-2); color: var(--fg); }
 .tok-punct { color: var(--fg-2); }
 .tok-tag { color: var(--syn-tag); }
 .tok-attr { color: var(--syn-attr); }
-.tok-prop { color: var(--syn-var); }
+.tok-prop { color: var(--syn-prop, var(--syn-attr)); }
+.tok-val { color: var(--syn-val, var(--fg)); }
 .tok-const { color: var(--syn-const); }
 .tok-heading { color: var(--syn-fn); font-weight: 700; }
 .tok-link { color: var(--accent); }

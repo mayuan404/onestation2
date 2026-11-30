@@ -18,7 +18,7 @@ export interface ThemeDef {
   /** 终端底色：比 UI 再深一档，正文/命令行更有沉浸感；缺省跟随 bg */
   termBg?: string
   /** 覆盖运行时推导出的派生色（注释/运算符/标签/属性/分隔线等），用于贴合原版配色 */
-  over?: Partial<Record<'com' | 'op' | 'tag' | 'attr' | 'const' | 'panel' | 'panel2' | 'elev' | 'fg2' | 'fg3' | 'line' | 'lineStrong', string>>
+  over?: Partial<Record<'com' | 'op' | 'tag' | 'attr' | 'const' | 'panel' | 'panel2' | 'elev' | 'fg2' | 'fg3' | 'line' | 'lineStrong' | 'prop' | 'val' | 'guide', string>>
 }
 
 const hex2rgb = (h: string): [number, number, number] => {
@@ -59,6 +59,7 @@ export const THEMES: ThemeDef[] = [
         panel: '#1F232A', panel2: '#262B33', elev: '#2C323B',
         fg2: '#9CA3AD', fg3: '#7A828D',
         com: '#6B7280', op: '#88A9C4', tag: '#D96C75', attr: '#DDB97A', const: '#DDB97A',
+        prop: '#93B4E6', val: '#C9CFD8',
         line: 'rgba(255,255,255,.06)', lineStrong: 'rgba(255,255,255,.12)'
       }
     }),
@@ -347,6 +348,10 @@ export function applyTheme(id: string, iconSet = currentIconSet): void {
   set('--syn-fn', fn)
   set('--syn-type', type)
   set('--syn-var', t.fg)
+  // 键名（YAML/JSON/对象的 property）给一个独立色，否则和正文同色，结构看不出来
+  set('--syn-prop', o.prop ?? (dark ? mix(t.accent, t.fg, 0.35) : mix(t.accent, t.fg, 0.15)))
+  set('--syn-val', o.val ?? t.fg)
+  set('--indent-guide', o.guide ?? alpha(t.fg, dark ? 0.11 : 0.12))
   set('--syn-op', o.op ?? mix(t.accent, t.fg, 0.35))
   set('--syn-tag', o.tag ?? kw)
   set('--syn-attr', o.attr ?? type)

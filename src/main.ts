@@ -1689,10 +1689,33 @@ function newUntitled(): void {
   setTimeout(() => editor.focus(), 30)
 }
 
+const BIG_FILE_WARN = 10 * 1024 * 1024
+
+/** 10MB 以上的文件先问一句：大 JSON/YAML 双击打开会把整份内容读进内存，
+ *  远端还要跨网络拉一遍，卡起来很难解释。 */
+async function confirmLargeFile(path: string): Promise<boolean> {
+  if (S.state.docs.some((d) => d.path === path)) return true
+  let size = 0
+  try {
+    const st = await invoke<{ size: number }>('fs.stat', { path })
+    size = Number(st?.size ?? 0)
+  } catch { return true }
+  if (!size || size < BIG_FILE_WARN) return true
+  const mb = (size / 1024 / 1024).toFixed(1)
+  const remote = path.startsWith('ssh://')
+  return confirmDialog(
+    '文件较大，仍然打开？',
+    `${basename(path)} 有 ${mb} MB${remote ? '（远端，打开需要跨网络拉取）' : ''}。\n\n` +
+    '打开后整份内容会读进内存，语法高亮与搜索都会明显变慢，严重时会卡住界面。\n' +
+    '建议先在终端里用 head / jq / yq 看结构，再决定要不要整体打开。'
+  )
+}
+
 async function openFile(path: string, name?: string, retry = true): Promise<void> {
   if (path && !path.startsWith('ssh://')) await allowRoot(dirname(path))
   const display = name ?? basename(path)
   if (ARCHIVE_RE.test(display)) { await offerExtract(path); return }
+  if (!(await confirmLargeFile(path))) return
   try {
     const doc = await S.openPath(path, { name })
     if (doc.editable) setTimeout(() => editor.focus(), 30)

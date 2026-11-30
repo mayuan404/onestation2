@@ -2,11 +2,11 @@ import { Compartment, EditorState, StateEffect, StateField, type Extension } fro
 import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
   drawSelection, dropCursor, rectangularSelection, crosshairCursor, highlightSpecialChars,
-  Decoration, WidgetType, type DecorationSet
+  Decoration, WidgetType, ViewPlugin, type DecorationSet, type ViewUpdate
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { searchKeymap, highlightSelectionMatches, search, openSearchPanel, setSearchQuery, SearchQuery } from '@codemirror/search'
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting, HighlightStyle } from '@codemirror/language'
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting, HighlightStyle, getIndentUnit } from '@codemirror/language'
 import { closeBrackets, closeBracketsKeymap, autocompletion, completionKeymap } from '@codemirror/autocomplete'
 import { tags as t } from '@lezer/highlight'
 import { setDiagnostics, lintGutter, linter, type Diagnostic } from '@codemirror/lint'
@@ -22,6 +22,10 @@ const highlightStyle = HighlightStyle.define([
   { tag: [t.function(t.variableName), t.function(t.propertyName), t.macroName], class: 'tok-fn' },
   { tag: [t.typeName, t.className, t.namespace, t.standard(t.typeName)], class: 'tok-type' },
   { tag: [t.propertyName, t.definition(t.propertyName)], class: 'tok-prop' },
+  // YAML 的普通标量（没有引号的值）在 lezer 里是 content；不映射就永远是正文色，
+  // 键和值糊成一片 —— 这是 YAML「看不出结构」的主因之一
+  { tag: [t.content], class: 'tok-val' },
+  { tag: [t.brace, t.squareBracket], class: 'tok-punct' },
   { tag: [t.operator, t.operatorKeyword], class: 'tok-op' },
   { tag: [t.punctuation, t.bracket, t.separator], class: 'tok-punct' },
   { tag: [t.tagName, t.angleBracket], class: 'tok-tag' },
@@ -41,6 +45,53 @@ export interface BlameInfo {
   title: string
   hash: string
 }
+
+// ---------- 缩进参考线 ----------
+// CodeMirror 没有内置 indent guide。YAML 完全靠缩进表达层级，没有参考线时
+// 二十几行的嵌套根本看不出属于哪个键。这里按行首空格数给每一层画一条 1px 竖线。
+function buildIndentGuides(view: EditorView): DecorationSet {
+  const cw = view.defaultCharacterWidth
+  if (!cw || cw < 1) return Decoration.none
+  const unit = getIndentUnit(view.state) || 2
+  const out = []
+  for (const range of view.visibleRanges) {
+    let pos = range.from
+    while (pos <= range.to) {
+      const line = view.state.doc.lineAt(pos)
+      let spaces = 0
+      while (spaces < line.text.length && line.text.charCodeAt(spaces) === 32) spaces++
+      const levels = Math.floor(spaces / unit)
+      if (levels > 0 && levels < 40) {
+        const images: string[] = []
+        const positions: string[] = []
+        const sizes: string[] = []
+        for (let i = 1; i <= levels; i++) {
+          images.push('linear-gradient(to right, var(--indent-guide) 0 1px, transparent 1px)')
+          positions.push(`${Math.round(i * unit * cw)}px 0`)
+          sizes.push('1px 100%')
+        }
+        out.push(Decoration.line({
+          attributes: {
+            style: `background-image:${images.join(',')};background-position:${positions.join(',')};background-size:${sizes.join(',')};background-repeat:no-repeat`
+          }
+        }).range(line.from))
+      }
+      pos = line.to + 1
+    }
+  }
+  return Decoration.set(out, true)
+}
+
+const indentGuidesExtension = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+    constructor(view: EditorView) { this.decorations = buildIndentGuides(view) }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged || u.geometryChanged) this.decorations = buildIndentGuides(u.view)
+    }
+  },
+  { decorations: (v) => v.decorations }
+)
 
 const setBlameEffect = StateEffect.define<BlameInfo | null>()
 
@@ -210,6 +261,7 @@ export class Editor {
       highlightSelectionMatches(),
       search({ top: true }),
       syntaxHighlighting(highlightStyle),
+      indentGuidesExtension,
       this.themeComp.of(baseTheme(dark)),
       this.langComp.of(lang ?? []),
       this.wrapComp.of([]),
