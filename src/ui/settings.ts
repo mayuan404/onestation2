@@ -68,7 +68,7 @@ export function openSettings(): void {
 
     const themeBtn = el('button', { class: 'ghost' }, THEMES.find((t) => t.id === s.theme)?.name ?? s.theme)
     themeBtn.addEventListener('click', () => { close(); themePalette() })
-    row('外观主题', '九套主题随时切换', themeBtn)
+    row('外观主题', `${THEMES.length} 套主题随时切换`, themeBtn)
 
     const iconBtn = el('button', { class: 'ghost' }, ICON_SETS.find((i) => i.id === s.iconSet)?.name ?? '跟随主题')
     iconBtn.addEventListener('click', () => {

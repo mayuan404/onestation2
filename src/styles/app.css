@@ -692,7 +692,8 @@ button.ghost:hover { background: var(--panel-2); color: var(--fg); }
 
 .scrim {
   position: fixed; inset: 0; background: rgba(0,0,0,.28);
-  display: grid; place-items: center; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; overflow: auto; z-index: 100;
 }
 /* 只用 transform 做入场：即使动画被系统冻结/降级，内容也始终可见 */
 @keyframes pop { from { transform: scale(.97) translateY(4px) } to { transform: none } }
@@ -700,7 +701,15 @@ button.ghost:hover { background: var(--panel-2); color: var(--fg); }
 .modal {
   width: 380px; background: var(--elev); border-radius: 12px; border: 1px solid var(--line);
   box-shadow: var(--shadow); overflow: hidden; animation: pop .16s var(--ease);
+  /* 面板再长也不能超出窗口：标题和底部按钮固定，中间滚动。
+     之前没有 max-height，设置面板比窗口高时会从上下两端被裁掉（顶部标题直接看不见）。 */
+  max-height: calc(100vh - 40px);
+  display: flex; flex-direction: column;
+  margin: auto;
 }
+.modal > h3 { flex: 0 0 auto; }
+.modal > .body { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+.modal > .actions { flex: 0 0 auto; }
 .modal h3 { margin: 0; padding: 16px 18px 6px; font-size: 13px; font-weight: 600; }
 .modal .body { padding: 8px 18px 4px; font-size: 13px; color: var(--fg-2); line-height: 1.6; }
 .modal .field { margin: 10px 0; }
