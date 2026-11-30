@@ -32,3 +32,11 @@
 
 DMG 拖进「应用程序」即可。安装后在 Spotlight 里搜 `onestation2` 只有一份；
 仓库里的开发构建不会注册成第二个同名 app。
+
+## Windows x64
+
+- `onestation2-1.0.0-win-x64.zip`（自包含，无需安装 .NET 8）→ 解压 → 双击 `onestation2.exe`
+- 要求 Windows 10 1809+ / Windows 11；WebView2 运行时 Win11 自带，Win10 可能需要装一次（`windows/scripts/install-webview2.ps1`）
+- 数据目录从旧的 `%APPDATA%\SuperWorkStation` 平滑迁移到 `%APPDATA%\onestation2`，首次启动自动搬一次
+- 本次为**在 macOS 上交叉构建**（`dotnet publish -r win-x64`，工程已开 `EnableWindowsTargeting`），
+  与 macOS 版共用同一份 `dist/` 前端产物；功能行为以 CI（windows-latest）为最终依据

@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>压缩包解压：zip 用内置实现，tar 系交给系统自带的 tar.exe。</summary>
 internal static class ArchiveX
@@ -66,7 +66,7 @@ internal static class ChecksX
         var ext = PathUtil.Ext(path);
         if (ext is not ("py" or "js" or "mjs" or "cjs")) return [];
 
-        var tmp = Path.Combine(Path.GetTempPath(), "SuperWorkStation", "check",
+        var tmp = Path.Combine(Path.GetTempPath(), "onestation2", "check",
             $"check-{Guid.NewGuid():N}.{ext}");
         Directory.CreateDirectory(Path.GetDirectoryName(tmp)!);
         File.WriteAllText(tmp, text, new UTF8Encoding(false));

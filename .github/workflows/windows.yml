@@ -42,14 +42,14 @@ jobs:
 
       - name: Publish Windows app (win-x64, self-contained)
         run: >
-          dotnet publish windows/SuperWorkStation.Win/SuperWorkStation.Win.csproj
+          dotnet publish windows/onestation2.Win/onestation2.Win.csproj
           -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false
           -o out/win-x64
 
       - name: Sanity check bundle
         shell: pwsh
         run: |
-          $exe = "out/win-x64/OneStation.exe"
+          $exe = "out/win-x64/onestation2.exe"
           if (-not (Test-Path $exe)) { throw "missing $exe" }
           if (-not (Test-Path "out/win-x64/web/index.html")) { throw "missing web assets" }
           Get-ChildItem out/win-x64 | Select-Object Name, Length
@@ -58,12 +58,12 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
-          $zip = "OneStation-$version-win-x64.zip"
+          $zip = "onestation2-$version-win-x64.zip"
           Compress-Archive -Path out/win-x64/* -DestinationPath $zip -Force
           Get-Item $zip | Select-Object Name, Length
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OneStation-win-x64
-          path: OneStation-*-win-x64.zip
+          name: onestation2-win-x64
+          path: onestation2-*-win-x64.zip
           if-no-files-found: error

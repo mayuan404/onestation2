@@ -1,4 +1,4 @@
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>
 /// 网页只能读取/写入被显式授权过的目录：用户通过「打开文件夹 / 另存为」选中的路径，

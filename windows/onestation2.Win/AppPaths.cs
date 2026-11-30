@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>应用数据目录、日志、示例文档。</summary>
 internal static class AppPaths
@@ -10,20 +10,36 @@ internal static class AppPaths
     public static string Home { get; } =
         PathUtil.ToJs(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    /// <summary>%APPDATA%\SuperWorkStation，等价于 macOS 的 Application Support。</summary>
+    /// <summary>%APPDATA%\onestation2，等价于 macOS 的 Application Support。</summary>
     public static string Support { get; } = InitSupport();
 
     public static string Logs { get; } = InitLogs();
 
-    public static string LogFile { get; } = Path.Combine(Logs, "SuperWorkStation.log");
+    public static string LogFile { get; } = Path.Combine(Logs, "onestation2.log");
 
     public static string WebRoot { get; } = FindWebRoot();
 
     private static string InitSupport()
     {
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "SuperWorkStation");
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var dir = Path.Combine(root, "onestation2");
+        var old = Path.Combine(root, "SuperWorkStation");
+        try
+        {
+            // 从旧版本目录搬一次：新目录为空、旧目录有内容时才动
+            var isEmpty = !Directory.Exists(dir) || !Directory.EnumerateFileSystemEntries(dir).Any();
+            if (isEmpty && Directory.Exists(old) && Directory.EnumerateFileSystemEntries(old).Any())
+            {
+                Directory.CreateDirectory(dir);
+                foreach (var entry in Directory.EnumerateFileSystemEntries(old))
+                {
+                    var target = Path.Combine(dir, Path.GetFileName(entry));
+                    if (Directory.Exists(entry)) Directory.Move(entry, target);
+                    else File.Move(entry, target, overwrite: false);
+                }
+            }
+        }
+        catch { /* 迁移失败就按全新目录跑，不阻断启动 */ }
         Directory.CreateDirectory(dir);
         return dir;
     }
@@ -32,7 +48,7 @@ internal static class AppPaths
     {
         var dir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SuperWorkStation", "logs");
+            "onestation2", "logs");
         Directory.CreateDirectory(dir);
         return dir;
     }

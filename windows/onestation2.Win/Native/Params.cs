@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 internal sealed class ApiException(string message) : Exception(message);
 

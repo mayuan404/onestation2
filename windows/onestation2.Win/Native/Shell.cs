@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>和 Windows 外壳打交道的零碎操作：回收站、资源管理器定位、默认程序打开。</summary>
 internal static class Shell

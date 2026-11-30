@@ -1,6 +1,6 @@
 using System.Windows.Forms;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 internal static class Program
 {

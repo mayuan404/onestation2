@@ -1,6 +1,6 @@
 # 启动、存活检查、日志与截图（VM / 公司电脑都能用）
 param(
-  [string]$Exe = (Join-Path (Split-Path $PSScriptRoot -Parent) 'SuperWorkStation.exe'),
+  [string]$Exe = (Join-Path (Split-Path $PSScriptRoot -Parent) 'onestation2.exe'),
   [int]$WaitSeconds = 10,
   [switch]$NoScreenshot
 )
@@ -12,7 +12,7 @@ if (-not (Test-Path $Exe)) {
   exit 2
 }
 
-Get-Process SuperWorkStation -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process onestation2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 500
 
 Write-Output "==> start $Exe"
@@ -23,7 +23,7 @@ $alive = -not $proc.HasExited
 Write-Output "alive=$alive pid=$($proc.Id)"
 if (-not $alive) { Write-Output "exitcode=$($proc.ExitCode)" }
 
-$log = Join-Path $env:LOCALAPPDATA 'SuperWorkStation\logs\SuperWorkStation.log'
+$log = Join-Path $env:LOCALAPPDATA 'onestation2\logs\onestation2.log'
 if (Test-Path $log) {
   Write-Output "==> log tail ($log)"
   Get-Content $log -Tail 40

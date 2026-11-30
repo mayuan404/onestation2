@@ -2,7 +2,7 @@ using Windows.Data.Pdf;
 using Windows.Storage;
 using Windows.Storage.Streams;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>PDF：用系统自带的 Windows.Data.Pdf 取页尺寸并把页面渲染成 PNG，交给网页缩放。</summary>
 internal static class PdfX
@@ -11,7 +11,7 @@ internal static class PdfX
     {
         get
         {
-            var dir = Path.Combine(Path.GetTempPath(), "SuperWorkStation", "pdf");
+            var dir = Path.Combine(Path.GetTempPath(), "onestation2", "pdf");
             Directory.CreateDirectory(dir);
             return dir;
         }

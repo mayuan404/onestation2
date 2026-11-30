@@ -4,7 +4,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>
 /// 无边框主窗口：网页自绘标题栏与窗口按钮，边缘交给 WM_NCHITTEST 做缩放，
@@ -34,7 +34,7 @@ internal sealed class MainForm : Form, IMessageFilter
 
     public MainForm()
     {
-        Text = "OneStation";
+        Text = "onestation2";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(760, 500);
@@ -65,7 +65,7 @@ internal sealed class MainForm : Form, IMessageFilter
         {
             var userData = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SuperWorkStation", "WebView2");
+                "onestation2", "WebView2");
             Directory.CreateDirectory(userData);
 
             var env = await CoreWebView2Environment.CreateAsync(null, userData);
@@ -100,7 +100,7 @@ internal sealed class MainForm : Form, IMessageFilter
             AppPaths.Log("WEBVIEW init fail " + ex);
             MessageBox.Show(
                 "WebView2 运行时未安装或启动失败。\n\n请先安装 Microsoft Edge WebView2 Runtime：\nhttps://go.microsoft.com/fwlink/p/?LinkId=2124703\n\n" + ex.Message,
-                "SuperWorkStation", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "onestation2", MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
         }
     }

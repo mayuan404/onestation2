@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>本地文件读写与目录遍历。返回结构对齐 macOS 端的 fs.* 结果。</summary>
 internal static class FsX

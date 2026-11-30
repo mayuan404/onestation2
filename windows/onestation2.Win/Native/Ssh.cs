@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Renci.SshNet;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 internal sealed class SshTarget
 {

@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>SSH 密码：DPAPI 加密后落在本机应用数据目录，不进入设置、不经过网页层。</summary>
 internal static class SshSecretsX

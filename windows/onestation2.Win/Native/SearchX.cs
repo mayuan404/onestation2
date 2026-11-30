@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>文件名 + 内容搜索，行为与 macOS 端一致（文件名命中排在内容命中之前）。</summary>
 internal static class SearchX

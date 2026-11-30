@@ -1,9 +1,9 @@
-SuperWorkStation 0.4.0 (Windows x64)
+onestation2 1.0.0 (Windows x64)
 =====================================
 
 一、运行
   1. 解压整个文件夹（不要只拷 exe）。
-  2. 双击 SuperWorkStation.exe。
+  2. 双击 onestation2.exe。
   3. 若提示缺少 WebView2：右键用 PowerShell 运行 scripts\install-webview2.ps1，
      然后重新打开；或手动安装 x64 版 WebView2 Runtime。
 
@@ -21,7 +21,7 @@ SuperWorkStation 0.4.0 (Windows x64)
   - 未签名：SmartScreen 可能提示「未知发布者」，选「仍要运行」。
 
 四、排障
-  - 日志：%LOCALAPPDATA%\SuperWorkStation\logs\SuperWorkStation.log
-  - 数据：%APPDATA%\SuperWorkStation（草稿、历史、SSH 密码、AI Key）
+  - 日志：%LOCALAPPDATA%\onestation2\logs\onestation2.log
+  - 数据：%APPDATA%\onestation2（草稿、历史、SSH 密码、AI Key）
   - 卡在空白页：先看日志里有没有 BOOT/NAV 记录，再确认 WebView2 已安装。
   - 一键自检（启动+截图+日志）：scripts\smoke.ps1

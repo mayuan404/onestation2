@@ -9,3 +9,6 @@ native/AppIcon.iconset/
 windows/**/bin/
 windows/**/obj/
 release/
+
+# Windows 交叉构建产物
+out/

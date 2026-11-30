@@ -3,7 +3,7 @@ using System.Text;
 using Renci.SshNet;
 using Renci.SshNet.Sftp;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>SSH 远端操作：连接池 + SFTP 文件操作 + 远端命令（git / find / du）。</summary>
 internal static class RemoteX
@@ -425,7 +425,7 @@ internal static class RemoteFsX
 
             case "fs.read":
             {
-                var tmp = Path.Combine(Path.GetTempPath(), "SuperWorkStation", "remote-read", Guid.NewGuid().ToString("N"));
+                var tmp = Path.Combine(Path.GetTempPath(), "onestation2", "remote-read", Guid.NewGuid().ToString("N"));
                 var res = RemoteX.Download(target, abs, PathUtil.ToJs(tmp));
                 if (res.TryGetValue("error", out var err)) return new Dictionary<string, object?> { ["error"] = err?.ToString() };
                 try
@@ -449,7 +449,7 @@ internal static class RemoteFsX
 
             case "fs.write":
             {
-                var tmp = Path.Combine(Path.GetTempPath(), "SuperWorkStation", "remote-write", Guid.NewGuid().ToString("N"));
+                var tmp = Path.Combine(Path.GetTempPath(), "onestation2", "remote-write", Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(Path.GetDirectoryName(tmp)!);
                 File.WriteAllBytes(tmp, Encoding.UTF8.GetBytes(p.Str("text")));
                 var res = RemoteX.Upload(target, PathUtil.ToJs(tmp), abs);

@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Text;
 using Renci.SshNet;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>基于 SSH.NET 的远端交互 shell（用于已保存密码 / 私钥的会话）。</summary>
 internal sealed class SshShell : IPtySession

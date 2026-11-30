@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>
 /// 网页层全程使用 POSIX 风格路径（C:/Users/x/…）。原生层在进/出边界处转换，

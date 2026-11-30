@@ -1,4 +1,4 @@
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>目录监听 → fs.change 事件（防抖 120ms），对应 macOS 端的 FSEvents。</summary>
 internal sealed class WatcherX : IDisposable

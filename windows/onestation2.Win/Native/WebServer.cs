@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>
 /// 只监听 127.0.0.1 的极简 HTTP 服务：既服务前端静态资源，也通过 /__file/ 提供

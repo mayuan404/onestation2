@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>把网页 postMessage 的 {id, method, params} 路由到 Api，并把事件推回网页。</summary>
 internal sealed class Bridge(MainForm form, Api api)

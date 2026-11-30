@@ -44,7 +44,7 @@ A ~3 MB native shell (Swift + system WebView) that boots instantly: the sidebar 
 **Windows x64（0.4.0 起）**
 
 - Windows 10 1809+ / Windows 11，x64（ARM64 机器通过系统 x64 模拟运行）
-- 下载 **`OneStation-0.4.0-win-x64.zip`**（自包含，无需安装 .NET）→ 解压整个文件夹 → 双击 `OneStation.exe`
+- 下载 **`onestation2-1.0.0-win-x64.zip`**（自包含，无需安装 .NET）→ 解压整个文件夹 → 双击 `onestation2.exe`
 - 缺少 WebView2 时运行 `scripts\install-webview2.ps1`；未签名，首次运行 SmartScreen 选「更多信息 → 仍要运行」
 - 构建与限制见 [windows/README.md](windows/README.md)，发布说明见 [RELEASE-0.4.0.md](RELEASE-0.4.0.md)
 
@@ -114,7 +114,7 @@ npm install
 **Windows x64 (since 0.4.0)**
 
 - Windows 10 1809+ / Windows 11, x64 (ARM64 devices run it via the system x64 emulation)
-- Download **`OneStation-0.4.0-win-x64.zip`** (self-contained, no .NET runtime needed), extract the whole folder and run `OneStation.exe`
+- Download **`onestation2-1.0.0-win-x64.zip`** (self-contained, no .NET runtime needed), extract the whole folder and run `onestation2.exe`
 - If WebView2 is missing, run `scripts\install-webview2.ps1`; the build is unsigned — choose "More info → Run anyway" on the SmartScreen prompt
 - Build notes and limitations: [windows/README.md](windows/README.md); release notes: [RELEASE-0.4.0.md](RELEASE-0.4.0.md)
 

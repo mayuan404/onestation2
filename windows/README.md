@@ -6,7 +6,7 @@ macOS 版是 Swift + WKWebView 原生外壳；Windows 版把外壳换成 **.NET 
 ## 结构
 
 ```
-windows/SuperWorkStation.Win/
+windows/onestation2.Win/
   Program.cs            入口
   MainForm.cs           无边框窗口、WebView2 初始化、边缘缩放
   Bridge.cs             postMessage ↔ Api 的 JSON 桥
@@ -34,9 +34,9 @@ Windows 机器或 CI（推荐后者）：
 ```powershell
 npm ci
 npx vite build
-dotnet publish windows/SuperWorkStation.Win/SuperWorkStation.Win.csproj `
+dotnet publish windows/onestation2.Win/onestation2.Win.csproj `
   -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o out/win-x64
-Compress-Archive -Path out/win-x64/* -DestinationPath SuperWorkStation-win-x64.zip
+Compress-Archive -Path out/win-x64/* -DestinationPath onestation2-win-x64.zip
 ```
 
 GitHub Actions：`.github/workflows/windows.yml`（windows-latest，自包含发布，产物为 artifact）。

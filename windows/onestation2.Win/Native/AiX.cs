@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>
 /// 用户自备的 AI 配置：请求由原生发出（不受 CORS 限制），接口格式与 OpenAI 一致。

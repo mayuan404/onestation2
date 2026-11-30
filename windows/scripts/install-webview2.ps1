@@ -1,6 +1,6 @@
 # 在 VM / 新电脑上安装 WebView2 运行时（x64）
 
-SuperWorkStation 是 x64 应用，需要 **x64 版** WebView2 运行时。Win11 通常自带；ARM64 设备上
+onestation2 是 x64 应用，需要 **x64 版** WebView2 运行时。Win11 通常自带；ARM64 设备上
 自带的 Edge 是 ARM64，x64 应用还需要额外装一份 x64 运行时。
 
 ```powershell
@@ -19,4 +19,4 @@ $pv = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
 Write-Output "installed: $pv"
 ```
 
-装完重新运行 `SuperWorkStation.exe` 即可。
+装完重新运行 `onestation2.exe` 即可。

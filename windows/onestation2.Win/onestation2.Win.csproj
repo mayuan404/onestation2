@@ -7,13 +7,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>OneStation</AssemblyName>
-    <RootNamespace>SuperWorkStation</RootNamespace>
+    <AssemblyName>onestation2</AssemblyName>
+    <RootNamespace>OneStation2</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>AppIcon.ico</ApplicationIcon>
-    <Product>OneStation</Product>
-    <AssemblyTitle>OneStation</AssemblyTitle>
-    <Company>SuperWorkStation</Company>
+    <Product>onestation2</Product>
+    <AssemblyTitle>onestation2</AssemblyTitle>
+    <Company>onestation2</Company>
     <Description>文件 / 笔记 / 终端 / 远程仓库一体的本地工作台</Description>
     <Version>1.0.0</Version>
     <FileVersion>1.0.0.0</FileVersion>

@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 internal interface IPtySession : IDisposable
 {

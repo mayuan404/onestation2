@@ -1,7 +1,7 @@
 using System.Text;
 using System.Windows.Forms;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 internal sealed partial class Api(MainForm form)
 {
@@ -91,7 +91,7 @@ internal sealed partial class Api(MainForm form)
 
             case "ui.setTitle":
                 var title = p.Str("title");
-                _form.RunOnUi(() => _form.Text = string.IsNullOrEmpty(title) ? "SuperWorkStation" : title);
+                _form.RunOnUi(() => _form.Text = string.IsNullOrEmpty(title) ? "onestation2" : title);
                 return null;
 
             case "ui.cursor":

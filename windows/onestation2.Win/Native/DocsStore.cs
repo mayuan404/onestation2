@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>保存历史（覆盖写前的旧版本）与崩溃草稿，目录布局对齐 macOS 端。</summary>
 internal static class DocsStore

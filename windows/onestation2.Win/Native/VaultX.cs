@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace SuperWorkStation;
+namespace OneStation2;
 
 /// <summary>
 /// 目录级 / 单文件加密。格式与 macOS 端一致（PBKDF2-SHA256 210k + AES-256-GCM），
