@@ -15,8 +15,10 @@ export interface ThemeDef {
    * 后 8 个是对应的 bright。不填则按主题推导。
    */
   ansi?: string[]
-  /** 覆盖运行时推导出的派生色（注释/运算符/标签/属性等），用于贴合原版配色 */
-  over?: Partial<Record<'com' | 'op' | 'tag' | 'attr' | 'const' | 'panel' | 'panel2' | 'elev' | 'fg2' | 'fg3', string>>
+  /** 终端底色：比 UI 再深一档，正文/命令行更有沉浸感；缺省跟随 bg */
+  termBg?: string
+  /** 覆盖运行时推导出的派生色（注释/运算符/标签/属性/分隔线等），用于贴合原版配色 */
+  over?: Partial<Record<'com' | 'op' | 'tag' | 'attr' | 'const' | 'panel' | 'panel2' | 'elev' | 'fg2' | 'fg3' | 'line' | 'lineStrong', string>>
 }
 
 const hex2rgb = (h: string): [number, number, number] => {
@@ -40,10 +42,24 @@ const alpha = (h: string, a: number): string => {
 const T = (
   id: string, name: string, dark: boolean, bg: string, fg: string, accent: string,
   syn: [string, string, string, string, string],
-  extra: Pick<ThemeDef, 'ansi' | 'over'> = {},
+  extra: Pick<ThemeDef, 'ansi' | 'over' | 'termBg'> = {},
 ): ThemeDef => ({ id, name, dark, bg, fg, accent, syn, ...extra })
 
 export const THEMES: ThemeDef[] = [
+  // 对标 Termius 的一版：6 阶中性灰（panel 比 bg 浅）+ 三档文字对比度 13.9/7.0/4.6
+  // 关键词：少边框、靠明度分层、单一强调色。终端底色比 UI 再深一档。
+  T('termius-dark', 'Termius · Dark', true, '#17191D', '#E8EAED', '#6E9BFF',
+    ['#C792EA', '#A5D6A7', '#E5B567', '#82AAFF', '#FFCB6B'], {
+      termBg: '#14161A',
+      ansi: ['#1C2026', '#E06C75', '#98C379', '#E5C07B', '#61AFEF', '#C678DD', '#56B6C2', '#C8CDD4',
+             '#3B4048', '#FF7B86', '#A9E08A', '#F2CC86', '#7FC0FF', '#D896F0', '#6FCFDB', '#FFFFFF'],
+      over: {
+        panel: '#1B1E23', panel2: '#22262C', elev: '#282D34',
+        fg2: '#A8AEB8', fg3: '#868D97',
+        com: '#6E7681', op: '#7FB3D5', tag: '#E06C75', attr: '#E5B567', const: '#E5B567',
+        line: 'rgba(255,255,255,.06)', lineStrong: 'rgba(255,255,255,.12)'
+      }
+    }),
   T('daylight', '晨光 · Daylight', false, '#ffffff', '#1f2023', '#3b6cf6', ['#a626a4', '#2f8f4e', '#b76b01', '#3b6cf6', '#b07d00']),
   T('midnight', '夜幕 · Midnight', true, '#1c1d21', '#e7e8ea', '#7aa2ff', ['#c792ea', '#a5e075', '#f78c6c', '#82aaff', '#ffcb6b']),
   T('one-dark', 'Atom One Dark', true, '#282c34', '#abb2bf', '#61afef', ['#c678dd', '#98c379', '#d19a66', '#61afef', '#e5c07b'], {
@@ -313,8 +329,9 @@ export function applyTheme(id: string, iconSet = currentIconSet): void {
   set('--fg', t.fg)
   set('--fg-2', fg2)
   set('--fg-3', fg3)
-  set('--line', alpha(t.fg, dark ? 0.09 : 0.11))
-  set('--line-strong', alpha(t.fg, dark ? 0.18 : 0.19))
+  set('--line', o.line ?? alpha(t.fg, dark ? 0.09 : 0.11))
+  set('--line-strong', o.lineStrong ?? alpha(t.fg, dark ? 0.18 : 0.19))
+  set('--term-bg', t.termBg ?? t.bg)
   set('--accent', t.accent)
   set('--accent-2', dark ? mix(t.accent, '#ffffff', 0.18) : mix(t.accent, '#000000', 0.15))
   set('--accent-soft', alpha(t.accent, dark ? 0.16 : 0.12))

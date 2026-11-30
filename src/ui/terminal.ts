@@ -57,7 +57,7 @@ export function applyTerminalFont(): void {
 
 /** 由当前主题的 CSS 变量 + ANSI 调色板构造 xterm 主题，切主题时也复用 */
 export function terminalTheme(): Record<string, string> {
-  const bg = cssVar('--bg', '#ffffff')
+  const bg = cssVar('--term-bg', cssVar('--bg', '#ffffff'))
   const fg = cssVar('--fg', '#1d1d1f')
   const accent = cssVar('--accent', '#3b82f6')
   const sel = cssVar('--accent-soft', 'rgba(59,130,246,.25)')
