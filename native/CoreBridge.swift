@@ -1,9 +1,9 @@
 import Foundation
 
-/// 可选内核：把纯本地的 fs.* 操作转交给 Rust 进程（`onestation-core`）。
+/// 可选内核：把纯本地的 fs.* 操作转交给 Rust 进程（`onestation2-core`）。
 ///
 /// 设计原则：
-///   - **默认关闭**，用环境变量 `ONESTATION_CORE=1` 或 Application Support/OneStationV2/dev.json
+///   - **默认关闭**，用环境变量 `ONESTATION_CORE=1` 或 Application Support/onestation2/dev.json
 ///     里的 `{"core": "1"}` 打开；关着的时候行为和原来完全一致。
 ///   - 任何异常（二进制缺失、超时、返回错误、路径落在加密目录或远端）都返回 nil，
 ///     调用方继续走 Swift 实现 —— 也就是「Rust 只在它真的答得上来的时候接管」。
@@ -38,12 +38,12 @@ final class CoreBridge {
             return FileManager.default.isExecutableFile(atPath: p) ? p : nil
         }
         if let bundled = Bundle.main.resourceURL?
-            .appendingPathComponent("core/onestation-core").path,
+            .appendingPathComponent("core/onestation2-core").path,
            FileManager.default.isExecutableFile(atPath: bundled) {
             return bundled
         }
         // 开发态：直接跑仓库里的 release 产物，省得每次 build.sh
-        let dev = NSHomeDirectory() + "/up/code/repos/onestation2/core/target/release/onestation-core"
+        let dev = NSHomeDirectory() + "/up/code/repos/onestation2/core/target/release/onestation2-core"
         return FileManager.default.isExecutableFile(atPath: dev) ? dev : nil
     }
 

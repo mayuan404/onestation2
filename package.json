@@ -1,9 +1,9 @@
 {
-  "name": "onestation-v2",
+  "name": "onestation2",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "OneStation — all-in-one local workstation for macOS (documents, files, terminal, remote repos)",
+  "description": "onestation2 — all-in-one local workstation for macOS (documents, files, terminal, remote repos)",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",

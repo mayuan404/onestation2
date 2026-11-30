@@ -1011,7 +1011,7 @@ function renderTitle(): void {
   const doc = S.activeDoc()
   const rootName = S.state.roots.length ? basename(S.state.roots[0]) : ''
   clear(ui.title)
-  if (!rootName && !doc) ui.title.append(el('span', {}, 'OneStation'))
+  if (!rootName && !doc) ui.title.append(el('span', {}, 'onestation2'))
   if (rootName) {
     ui.title.append(el('span', {}, rootName))
     if (S.state.roots.length > 1) ui.title.append(el('span', { class: 'dim' }, ` +${S.state.roots.length - 1}`))
@@ -1020,8 +1020,8 @@ function renderTitle(): void {
     if (rootName) ui.title.append(el('span', { class: 'dim' }, '  ›  '))
     ui.title.append(el('span', { class: 'dim' }, doc.name))
   }
-  document.title = doc ? `${doc.name} — OneStation` : 'OneStation'
-  invoke('ui.setTitle', { title: doc ? `${doc.name} — OneStation` : 'OneStation' }).catch(() => {})
+  document.title = doc ? `${doc.name} — onestation2` : 'onestation2'
+  invoke('ui.setTitle', { title: doc ? `${doc.name} — onestation2` : 'onestation2' }).catch(() => {})
 }
 
 function updateTreeActive(): void {
@@ -2498,5 +2498,5 @@ boot().then(() => {
 }).catch((err) => {
   invoke('app.log', { line: `BOOT FAIL ${String(err?.stack ?? err)}` }).catch(() => {})
   console.error(err)
-  document.body.innerHTML = `<div style="padding:40px;font-family:-apple-system;color:#888">OneStation 启动失败：${String(err?.message ?? err)}</div>`
+  document.body.innerHTML = `<div style="padding:40px;font-family:-apple-system;color:#888">onestation2 启动失败：${String(err?.message ?? err)}</div>`
 })

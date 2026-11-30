@@ -6,19 +6,19 @@ cd "$(dirname "$0")/../.."
 SCRIPT="${1:?用法: run.sh <脚本.js> [超时秒数]}"
 TIMEOUT="${2:-15}"
 SCRIPT=$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")
-SUPPORT="$HOME/Library/Application Support/OneStationV2"
-LOG="$HOME/Library/Logs/OneStationV2.log"
+SUPPORT="$HOME/Library/Application Support/onestation2"
+LOG="$HOME/Library/Logs/onestation2.log"
 mkdir -p "$SUPPORT"
-killall OneStation 2>/dev/null || true
+killall onestation2 2>/dev/null || true
 # 等旧实例真的退出，不然 open 只会把还在关闭的进程激活，脚本不会重跑
 for _ in $(seq 1 25); do
-  pgrep -x OneStation >/dev/null || break
+  pgrep -x onestation2 >/dev/null || break
   sleep 0.2
 done
 sleep 0.6
 rm -f "$LOG"
 printf '{"bnb_script":"%s"}' "$SCRIPT" > "$SUPPORT/dev.json"
-open build/OneStationV2.app
+open build/onestation2.app
 for i in $(seq 1 "$TIMEOUT"); do
   sleep 1
   if grep -q "E2E DONE" "$LOG" 2>/dev/null; then

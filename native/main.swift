@@ -1,4 +1,4 @@
-// OneStation — 文件 / 笔记 / 终端 一体的本地工作台。
+// onestation2 — 文件 / 笔记 / 终端 一体的本地工作台。
 // Native shell: AppKit window + WKWebView, custom URL scheme, JS bridge, filesystem + vault.
 
 import AppKit
@@ -127,23 +127,34 @@ enum Crypto {
 }
 
 enum Paths {
-    /// v2 独立工作副本：只读写自己的目录，绝不碰线上 OneStation 的
+    /// onestation2 独立工作副本：只读写自己的目录，绝不碰线上原版 OneStation 的
     /// Application Support / Logs / Caches，保证两者可以同时跑。
     static let support: String = {
         let home = NSHomeDirectory()
-        let dir = home + "/Library/Application Support/OneStationV2"
-        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let fm = FileManager.default
+        let dir = home + "/Library/Application Support/onestation2"
+        // 从早期 v2 目录名（OneStationV2）平滑迁移，只搬我们自己的那份，绝不碰线上 OneStation
+        let old = home + "/Library/Application Support/OneStationV2"
+        let newEmpty = !fm.fileExists(atPath: dir) || ((try? fm.contentsOfDirectory(atPath: dir).isEmpty) ?? true)
+        let oldHasData = fm.fileExists(atPath: old) && !((try? fm.contentsOfDirectory(atPath: old).isEmpty) ?? true)
+        if newEmpty && oldHasData {
+            try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            for item in (try? fm.contentsOfDirectory(atPath: old)) ?? [] {
+                try? fm.moveItem(atPath: old + "/" + item, toPath: dir + "/" + item)
+            }
+        }
+        try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }()
 
     static let logs: String = {
         let home = NSHomeDirectory()
         try? FileManager.default.createDirectory(atPath: home + "/Library/Logs", withIntermediateDirectories: true)
-        return home + "/Library/Logs/OneStationV2.log"
+        return home + "/Library/Logs/onestation2.log"
     }()
 
     static let caches: String = {
-        let base = NSHomeDirectory() + "/Library/Caches/OneStationV2"
+        let base = NSHomeDirectory() + "/Library/Caches/onestation2"
         try? FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
         return base
     }()
@@ -651,7 +662,7 @@ final class CosmosServer {
         env["PORT"] = "0"
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         let cache = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Caches/OneStationV2/cosmos")
+            .appendingPathComponent("Library/Caches/onestation2/cosmos")
         try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         env["COSMOS_CACHE"] = cache.path
         p.environment = env
@@ -824,7 +835,7 @@ final class API {
                     "os": ProcessInfo.processInfo.operatingSystemVersionString,
                     // 必须落在 AllowedRoots 白名单里（/tmp 与 Caches/SuperWorkStation），
                     // 否则 <img> 通过 scheme 读它会被 403
-                    "temp": NSHomeDirectory() + "/Library/Caches/OneStationV2/tmp",
+                    "temp": NSHomeDirectory() + "/Library/Caches/onestation2/tmp",
                     "initial": devValue("BNB_OPEN"),
                     "initialFile": devValue("BNB_FILE"),
                     "samples": ensureSamples()]
@@ -1378,7 +1389,7 @@ extension FS {
 
 /// 网页能通过 betternotebook://file 读到的目录白名单，避免被笔记内容当成任意文件读取通道。
 enum AllowedRoots {
-    private static var roots: [String] = ["/tmp", NSHomeDirectory() + "/Library/Caches/OneStationV2"]
+    private static var roots: [String] = ["/tmp", NSHomeDirectory() + "/Library/Caches/onestation2"]
     private static let lock = NSLock()
 
     static func allow(_ path: String) {
@@ -1631,7 +1642,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window = NSWindow(contentRect: rect,
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
-        window.title = "OneStation"
+        window.title = "onestation2"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         // 关掉「拖背景移动窗口」：AppKit 会把窗口背景当拖拽区，鼠标停在树行上时
@@ -1664,8 +1675,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let base = ProcessInfo.processInfo.environment["BNB_DEV_URL"] ?? "betternotebook://local/index.html"
         if let url = URL(string: base) { webView.load(URLRequest(url: url)) }
 
-        let restored = window.setFrameUsingName("OneStationV2MainWindow")
-        window.setFrameAutosaveName("OneStationV2MainWindow")
+        let restored = window.setFrameUsingName("onestation2MainWindow")
+        window.setFrameAutosaveName("onestation2MainWindow")
         let onScreen = NSScreen.screens.contains { $0.visibleFrame.intersects(window.frame) }
         if !restored || !onScreen { window.center() }
         if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
@@ -1710,11 +1721,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
         let appItem = NSMenuItem(); main.addItem(appItem)
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "关于 OneStation", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "关于 onestation2", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "隐藏 OneStation", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "隐藏 onestation2", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "退出 OneStation", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "退出 onestation2", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
 
         let editItem = NSMenuItem(); main.addItem(editItem)

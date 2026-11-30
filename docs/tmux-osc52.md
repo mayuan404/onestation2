@@ -1,6 +1,6 @@
 # tmux「选中即复制到系统剪贴板」配置
 
-OneStation 的终端（xterm.js）实现了 OSC 52，所以 tmux 里选中文本可以直接进 macOS 剪贴板。
+onestation2 的终端（xterm.js）实现了 OSC 52，所以 tmux 里选中文本可以直接进 macOS 剪贴板。
 但它需要 tmux 侧**两个条件同时满足**，缺一个就会「选中有 buffer、剪贴板没反应」。
 
 ## tmux 需要的配置
@@ -20,7 +20,7 @@ set -as terminal-overrides ',xterm*:Ms=\E]52;%p1%s;%p2%s\007'
 ## 怎么确认
 
 1. 在 tmux 里选中一段文字，看 macOS 剪贴板有没有更新；
-2. 或者看 OneStation 日志（`~/Library/Logs/SuperWorkStation.log`）：
+2. 或者看 onestation2 日志（`~/Library/Logs/SuperWorkStation.log`）：
 
 ```
 PTY OSC52 len=5608 head=.]52;;...     ← 序列到了 App

@@ -1,4 +1,4 @@
-# OneStation v2（独立工作副本）
+# onestation2（独立工作副本）
 
 这个目录是 `SuperStation` 的分叉副本，用于同时推进两件事：
 
@@ -9,31 +9,31 @@
 
 ## 隔离清单
 
-| 项 | 线上 OneStation | 本副本（v2） |
+| 项 | 线上原版 OneStation | 本副本 onestation2 |
 |---|---|---|
-| bundle id | `app.betternotebook.editor` | `app.betternotebook.editor.v2` |
-| 产物 | `/Applications/OneStation.app` | `build/OneStationV2.app`（不会自动装到 /Applications） |
-| 支持目录 | `~/Library/Application Support/SuperWorkStation` | `~/Library/Application Support/OneStationV2` |
-| 日志 | `~/Library/Logs/SuperWorkStation.log` | `~/Library/Logs/OneStationV2.log` |
-| 缓存 | `~/Library/Caches/SuperWorkStation` | `~/Library/Caches/OneStationV2` |
-| WebKit 数据 | `~/Library/WebKit/app.betternotebook.editor` | `~/Library/WebKit/app.betternotebook.editor.v2` |
-| 窗口位置记忆 | `SuperWorkStationMainWindow` | `OneStationV2MainWindow` |
+| bundle id | `app.betternotebook.editor` | `app.betternotebook.onestation2` |
+| 产物 | `/Applications/onestation2.app` | `build/onestation2.app`（不会自动装到 /Applications） |
+| 支持目录 | `~/Library/Application Support/SuperWorkStation` | `~/Library/Application Support/onestation2` |
+| 日志 | `~/Library/Logs/SuperWorkStation.log` | `~/Library/Logs/onestation2.log` |
+| 缓存 | `~/Library/Caches/SuperWorkStation` | `~/Library/Caches/onestation2` |
+| WebKit 数据 | `~/Library/WebKit/app.betternotebook.editor` | `~/Library/WebKit/app.betternotebook.onestation2` |
+| 窗口位置记忆 | `SuperWorkStationMainWindow` | `onestation2MainWindow` |
 
 旧的目录接管逻辑（`adopt(...)`）已删除——v2 启动绝不会去搬线上那份 `SuperWorkStation`。
 
 ## 构建
 
 ```bash
-./build.sh              # 产出 build/OneStationV2.app（含 Rust core，若 cargo 可用）
-open build/OneStationV2.app
+./build.sh              # 产出 build/onestation2.app（含 Rust core，若 cargo 可用）
+open build/onestation2.app
 ```
 
-`./build.sh --install` 会装到 `/Applications/OneStationV2.app`（仍然和 OneStation 并存）。
+`./build.sh --install` 会装到 `/Applications/onestation2.app`（与线上 OneStation 并存）。
 
 ## Rust core
 
 ```
-core/            # cargo 包：onestation-core
+core/            # cargo 包：onestation2-core
 core/src/rpc.rs  # NDJSON 协议分发
 core/src/main.rs # stdin/stdout 循环
 ```
@@ -52,20 +52,20 @@ core/src/main.rs # stdin/stdout 循环
 
 ```bash
 # 开启内核（默认关闭）
-ONESTATION_CORE=1 open build/OneStationV2.app
+ONESTATION_CORE=1 open build/onestation2.app
 
 # 再打开逐次调用日志，确认到底有没有走 Rust
-ONESTATION_CORE_LOG=1 ONESTATION_CORE=1 build/OneStationV2.app/Contents/MacOS/OneStationV2
+ONESTATION_CORE_LOG=1 ONESTATION_CORE=1 build/onestation2.app/Contents/MacOS/onestation2
 ```
 
 日志里会看到：
 
 ```
-CORE 已启动: .../Contents/Resources/core/onestation-core
+CORE 已启动: .../Contents/Resources/core/onestation2-core
 CORE 接管 fs.list /Users/songwei/up/work
 ```
 
-也可以写在 `~/Library/Application Support/OneStationV2/dev.json`：
+也可以写在 `~/Library/Application Support/onestation2/dev.json`：
 
 ```json
 {"core":"1","onestation_core_log":"1"}
@@ -86,7 +86,7 @@ CORE 接管 fs.list /Users/songwei/up/work
 与 Swift 版 `PTY.swift` 的契约一致，前端完全无感。
 
 ```bash
-ONESTATION_CORE=1 ONESTATION_CORE_PTY=1 ONESTATION_CORE_LOG=1   ./build/OneStationV2.app/Contents/MacOS/OneStationV2
+ONESTATION_CORE=1 ONESTATION_CORE_PTY=1 ONESTATION_CORE_LOG=1   ./build/onestation2.app/Contents/MacOS/onestation2
 ```
 
 日志里能看到 `CORE 接管 pty.open` / `CORE 事件 pty.data`。
@@ -103,9 +103,9 @@ ONESTATION_CORE=1 ONESTATION_CORE_PTY=1 ONESTATION_CORE_LOG=1   ./build/OneStati
 
 | 实例 | 运行时长 | webview footprint |
 |---|---|---|
-| OneStationV2（全新启动、0 标签） | 数秒 | **55 MB** |
-| OneStationV2（开 35 个文件） | 数分钟 | 141 MB |
-| OneStationV2（开 60 个文件） | 数分钟 | 188 MB |
-| OneStation（线上，2 天） | 2 天 | 580 MB |
+| onestation2（全新启动、0 标签） | 数秒 | **55 MB** |
+| onestation2（开 35 个文件） | 数分钟 | 141 MB |
+| onestation2（开 60 个文件） | 数分钟 | 188 MB |
+| OneStation（线上原版，2 天） | 2 天 | 580 MB |
 
 结论：**空载基线很轻，580 MB 基本全是两天里累积的状态**——也就是本轮这几处改造要打的靶子。
