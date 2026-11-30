@@ -1784,34 +1784,6 @@ button:disabled,
   margin: 8px 0 0;
 }
 
-/* ---------- 结构大纲（YAML / Markdown） ---------- */
-.editor-pane { flex-direction: row; }
-.editor-pane > .editor-host { min-width: 0; }
-.outline-pane {
-  width: 216px; flex: 0 0 auto; min-height: 0;
-  display: flex; flex-direction: column;
-  border-left: .5px solid var(--line);
-  background: var(--panel);
-}
-.outline-pane.hidden { display: none; }
-.outline-head {
-  flex: 0 0 auto; padding: 10px 12px 6px;
-  font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--fg-3);
-}
-.outline-list { flex: 1 1 auto; overflow: auto; padding: 2px 6px 14px; }
-.outline-item {
-  display: block; width: 100%; text-align: left;
-  border: 0; background: none; color: var(--fg-2);
-  font: inherit; font-size: 12px; line-height: 24px;
-  padding: 0 8px; border-radius: 5px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  cursor: default;
-}
-.outline-item:hover { background: var(--panel-2); color: var(--fg); }
-.outline-empty { padding: 10px 12px; font-size: 12px; color: var(--fg-3); line-height: 1.6; }
-.tb-outline.on { color: var(--accent); }
-
 /* ---------- JSON 树形预览 ---------- */
 .json-scroll { padding: 16px 20px 60px; }
 .json-tree { font-family: var(--mono); font-size: 12.5px; line-height: 1.75; color: var(--fg-2); }

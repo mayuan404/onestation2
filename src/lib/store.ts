@@ -66,8 +66,6 @@ export interface Settings {
   quickCommands?: QuickCommand[]
   /** 左侧当前显示的分区：本地或远程 */
   treeTab?: 'local' | 'remote'
-  /** 是否显示结构大纲（YAML/JSON/Markdown 用） */
-  outline?: boolean
   /** 上次打开的标签，用于会话恢复 */
   openDocs?: string[]
   activePath?: string
