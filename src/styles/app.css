@@ -823,13 +823,17 @@ html[data-theme="dark"] :is(.cm-editor[data-lang="yaml"], .cm-editor[data-lang="
 
 /* ---------- scrollbars ---------- */
 
-::-webkit-scrollbar { width: 11px; height: 11px; }
+/* 滚动条：11px 的轨道里拇指只有 5px，经常点不中；
+   加宽轨道、减少透明边框，hover/拖动时再变粗一档，既好点又不显眼。 */
+::-webkit-scrollbar { width: 14px; height: 14px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--fg-3) 42%, transparent);
-  border-radius: 8px; border: 3px solid transparent; background-clip: content-box;
+  background: color-mix(in srgb, var(--fg-3) 45%, transparent);
+  border-radius: 999px; border: 3px solid transparent; background-clip: content-box;
+  min-height: 28px;
 }
-::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--fg-3) 70%, transparent); background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { border-width: 2px; background: color-mix(in srgb, var(--fg-3) 72%, transparent); background-clip: content-box; }
+::-webkit-scrollbar-thumb:active { border-width: 1px; background: color-mix(in srgb, var(--fg-3) 85%, transparent); background-clip: content-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 /* ---------- cm overrides ---------- */

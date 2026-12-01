@@ -2,12 +2,14 @@
 // 进度事件由 native 侧在写 ssh stdin 的过程中节流发出（remote.uploadProgress）。
 import { el } from '../lib/dom'
 import { invoke, onEvent } from '../lib/bridge'
+import { confirmDialog } from './overlays'
 
 type Direction = 'up' | 'down'
 
 interface UploadRow {
   id: string
   kind: Direction
+  key: string
   name: string
   sent: number
   total: number
@@ -22,6 +24,8 @@ interface UploadRow {
 }
 
 const rows = new Map<string, UploadRow>()
+// 同一目标（上传=远端路径，下载=本地路径）正在传输时，再发起会给出风险告警
+const activeByKey = new Map<string, { name: string; kind: Direction }>()
 let panel: HTMLElement | null = null
 let hideTimer = 0
 
@@ -75,13 +79,15 @@ function refreshPanelVisibility(): void {
   }, 1400)
 }
 
-export function trackTransfer(id: string, name: string, kind: Direction, total = 0): void {
+export function trackTransfer(id: string, name: string, kind: Direction, key: string, total = 0): void {
   const row: UploadRow = {
-    id, kind, name, sent: 0, total,
+    id, kind, key, name, sent: 0, total,
     startedAt: Date.now(), lastAt: Date.now(), lastSent: 0, rate: 0,
     node: el('div'), bar: el('div'), meta: el('div'), done: false
   }
   rows.set(id, row)
+  // 与 guardConflict 用同一套 key 规则（kind:目标），否则查不到正在传输的记录
+  activeByKey.set(`${kind}:${key}`, { name, kind })
   mountRow(row)
   renderRow(row)
 }
@@ -131,6 +137,7 @@ export function finishTransfer(id: string, ok: boolean, error?: string): void {
       ? `已取消 · 已传 ${human(r.sent)}`
       : `失败 · ${(error || '未知错误').slice(0, 80)}`
   r.node.querySelector('.upload-cancel')?.remove()
+  activeByKey.delete(`${r.kind}:${r.key}`)
   refreshPanelVisibility()
 }
 
@@ -145,6 +152,20 @@ onEvent('remote.downloadProgress', (p: any) => {
 
 let seq = 0
 
+/** 同一目标已在传输时给出风险告警；返回 false 表示用户选择不继续 */
+async function guardConflict(kind: Direction, to: string, name: string): Promise<boolean> {
+  const key = `${kind}:${to}`
+  const busy = activeByKey.get(key)
+  if (!busy) return true
+  const dir = busy.kind === 'up' ? '上传' : '下载'
+  const ans = await confirmDialog(
+    '该文件正在传输',
+    `${name} 已经有${dir}在进行中。\n\n继续会并行写同一个临时文件（.onestation2-part），` +
+    '两边的数据会互相覆盖，最终文件可能损坏。\n\n建议等前一个传输结束，或先取消它。仍要继续吗？'
+  )
+  return ans
+}
+
 /** 带进度上传一个文件；返回 native 的 { ok } 或 { error } */
 export async function uploadWithProgress(
   target: Record<string, any>,
@@ -152,8 +173,9 @@ export async function uploadWithProgress(
   to: string,
   name: string
 ): Promise<{ error?: string }> {
+  if (!(await guardConflict('up', to, name))) return { error: '已取消（该文件正在传输中）' }
   const id = `up-${Date.now().toString(36)}-${seq++}`
-  trackTransfer(id, name, 'up')
+  trackTransfer(id, name, 'up', to)
   try {
     const res = await invoke<any>('remote.upload', { ...target, local, to, uploadId: id })
     const error = res?.error ? String(res.error) : undefined
@@ -174,8 +196,9 @@ export async function downloadWithProgress(
   to: string,
   name: string
 ): Promise<{ error?: string; path?: string }> {
+  if (!(await guardConflict('down', to, name))) return { error: '已取消（该文件正在传输中）' }
   const id = `dn-${Date.now().toString(36)}-${seq++}`
-  trackTransfer(id, name, 'down')
+  trackTransfer(id, name, 'down', to)
   try {
     const res = await invoke<any>('remote.download', { ...target, path: remotePath, to, transferId: id })
     const error = res?.error ? String(res.error) : undefined
