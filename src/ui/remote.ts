@@ -1,4 +1,5 @@
 import { invoke } from '../lib/bridge'
+import { uploadWithProgress } from './uploads'
 import { el, clear } from '../lib/dom'
 import { dirname, humanSize, relativeTime } from '../lib/files'
 import { fileIcon, icon, iconColor } from '../lib/icons'
@@ -148,8 +149,7 @@ export async function uploadFilesToDir(
     }
 
     const to = joinRemote(dir, name)
-    const res = await invoke<any>('remote.upload', { ...target, local, to })
-      .catch((e) => ({ error: e?.message ?? String(e) }))
+    const res = await uploadWithProgress(target as unknown as Record<string, any>, local, to, name)
     if (res?.error) {
       summary.failed++
       toast(`${name}: ${String(res.error).slice(0, 60)}`, 4000)

@@ -22,6 +22,7 @@ import { PreviewSearch } from './ui/preview-search'
 import { remoteRootPath } from './ui/sidebar'
 import { ctx } from './lib/ctx'
 import { uploadFilesToDir } from './ui/remote'
+import { uploadWithProgress } from './ui/uploads'
 
 // WKWebView 在部分系统版本上不会按 CSS 刷新光标（手形只在极少数帧出现）。
 // 这里把每一帧下鼠标所在元素的计算光标值经桥接推给原生，由 AppKit 直接 set，
@@ -2209,11 +2210,10 @@ async function boot(): Promise<void> {
     const backing = remoteBacking.get(doc.path)
     if (!backing) return
     const p = backing.profile
-    invoke('remote.upload', {
-      host: p.host, port: p.port ?? 22, user: p.user ?? 'root',
-      secretId: p.hasPassword ? p.id : undefined,
-      local: doc.path, to: backing.remote
-    }).then(() => toast('已同步到远端', 1200)).catch((e) => toast(`同步失败：${e.message}`))
+    uploadWithProgress(
+      { host: p.host, port: p.port ?? 22, user: p.user ?? 'root', secretId: p.hasPassword ? p.id : undefined },
+      doc.path, backing.remote, doc.name
+    ).then((res) => { if (res?.error) toast(`同步失败：${res.error}`) }).catch((e) => toast(`同步失败：${e.message}`))
   })
 
   // 切回窗口 / 切标签时，顺带刷新远程树（节流，避免频繁 ssh）
@@ -2570,6 +2570,9 @@ async function boot(): Promise<void> {
   },
 
   openTerm: (kind: string) => openTerminal({ id: 'local', name: '终端', kind: (kind as any) || 'local' }),
+  // 测试钩子：带进度上传（走真实 native 流式上传 + 进度浮层）
+  uploadProbe: (target: Record<string, any>, local: string, to: string, name: string) =>
+    uploadWithProgress(target, local, to, name),
   type: (t: string) => {
     const d = S.activeDoc()
     if (!d) return

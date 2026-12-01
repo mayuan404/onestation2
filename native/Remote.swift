@@ -81,24 +81,30 @@ enum Remote {
         return ["ok": res.code == 0, "ms": Int(Date().timeIntervalSince(start) * 1000)]
     }
 
+    /// 组装一次远端命令的 ssh 调用（run / upload 共用，askpass 由调用方负责 cleanup）
+    static func invocation(_ t: Target, command: String) -> (args: [String], env: [String: String], askpass: Askpass?) {
+        var args = ["-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=12", "-o", "BatchMode=no"]
+        args += controlOptions(t)
+        if t.port > 0 && t.port != 22 { args += ["-p", String(t.port)] }
+        args += ["\(t.user.isEmpty ? "root" : t.user)@\(t.host)", command]
+        var env: [String: String] = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+        var ap: Askpass?
+        if let sid = t.secretId, let pw = SSHSecrets.get(sid), let made = Askpass.make(password: pw) {
+            for (k, v) in made.env { env[k] = v }
+            ap = made
+        }
+        return (args, env, ap)
+    }
+
     static func run(_ t: Target, command: String, stdin: Data? = nil, timeout: TimeInterval = 45) -> Result {
         if t.mockLocal {
             return exec("/bin/sh", ["-c", command], env: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"],
                         stdin: stdin, timeout: timeout)
         }
         _ = ensureMaster(t)
-        var args = ["-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=12", "-o", "BatchMode=no"]
-        args += controlOptions(t)
-        if t.port > 0 && t.port != 22 { args += ["-p", String(t.port)] }
-        args += ["\(t.user.isEmpty ? "root" : t.user)@\(t.host)", command]
-
-        var env: [String: String] = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
-        if let sid = t.secretId, let pw = SSHSecrets.get(sid), let ap = Askpass.make(password: pw) {
-            for (k, v) in ap.env { env[k] = v }
-            defer { ap.cleanup() }
-            return exec("/usr/bin/ssh", args, env: env, stdin: stdin, timeout: timeout)
-        }
-        return exec("/usr/bin/ssh", args, env: env, stdin: stdin, timeout: timeout)
+        let inv = invocation(t, command: command)
+        defer { inv.askpass?.cleanup() }
+        return exec("/usr/bin/ssh", inv.args, env: inv.env, stdin: stdin, timeout: timeout)
     }
 
     private static func exec(_ program: String, _ args: [String], env: [String: String],
@@ -266,15 +272,107 @@ enum Remote {
         }
     }
 
-    static func upload(_ t: Target, localPath: String, to remotePath: String) -> [String: Any] {
-        guard let data = FileManager.default.contents(atPath: localPath) else {
+    // ---------- 上传：流式 + 进度 ----------
+    private static let uploadLock = NSLock()
+    private static var runningUploads: [String: Process] = [:]
+
+    static func cancelUpload(_ id: String) {
+        uploadLock.lock()
+        let p = runningUploads[id]
+        uploadLock.unlock()
+        p?.terminate()
+    }
+
+    private static func trackUpload(_ id: String, _ p: Process) {
+        uploadLock.lock(); runningUploads[id] = p; uploadLock.unlock()
+    }
+
+    private static func untrackUpload(_ id: String) {
+        uploadLock.lock(); runningUploads.removeValue(forKey: id); uploadLock.unlock()
+    }
+
+    static func upload(_ t: Target, localPath: String, to remotePath: String, uploadId: String? = nil) -> [String: Any] {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: localPath),
+              let total = (attrs[.size] as? NSNumber)?.intValue else {
             return ["error": "本地文件不存在"]
         }
-        let res = run(t, command: "cat > \(quote(remotePath))", stdin: data, timeout: 300)
-        if res.code != 0 {
-            return ["error": String(data: res.err, encoding: .utf8) ?? "上传失败"]
+        // 小文件 / mock 走原来的整块写，省一次进程管理
+        if t.mockLocal || total < 1 * 1024 * 1024 {
+            guard let data = FileManager.default.contents(atPath: localPath) else {
+                return ["error": "本地文件不存在"]
+            }
+            let res = run(t, command: "cat > \(quote(remotePath))", stdin: data, timeout: 300)
+            if res.code != 0 {
+                return ["error": String(data: res.err, encoding: .utf8) ?? "上传失败"]
+            }
+            if let id = uploadId {
+                API.shared.bridge?.emit("remote.uploadProgress", ["id": id, "sent": data.count, "total": data.count])
+            }
+            return ["ok": true, "bytes": data.count]
         }
-        return ["ok": true, "bytes": data.count]
+
+        guard let fh = FileHandle(forReadingAtPath: localPath) else {
+            return ["error": "本地文件不存在"]
+        }
+        _ = ensureMaster(t)
+        let inv = invocation(t, command: "cat > \(quote(remotePath))")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+        p.arguments = inv.args
+        var env = ProcessInfo.processInfo.environment
+        for (k, v) in inv.env { env[k] = v }
+        p.environment = env
+        let inPipe = Pipe(), errPipe = Pipe()
+        p.standardInput = inPipe
+        p.standardError = errPipe
+        p.standardOutput = Pipe()
+        do {
+            try p.run()
+        } catch {
+            inv.askpass?.cleanup()
+            return ["error": error.localizedDescription]
+        }
+        if let id = uploadId { trackUpload(id, p) }
+
+        let emit: (Int) -> Void = { sent in
+            guard let id = uploadId else { return }
+            DispatchQueue.main.async {
+                API.shared.bridge?.emit("remote.uploadProgress", ["id": id, "sent": sent, "total": total])
+            }
+        }
+        emit(0)
+
+        DispatchQueue.global().async {
+            let chunk = 256 * 1024
+            var sent = 0
+            var lastEmit = Date.distantPast
+            while p.isRunning {
+                let data = fh.readData(ofLength: chunk)
+                if data.isEmpty { break }
+                do { try inPipe.fileHandleForWriting.write(contentsOf: data) } catch { break }
+                sent += data.count
+                let now = Date()
+                if now.timeIntervalSince(lastEmit) > 0.12 {
+                    lastEmit = now
+                    emit(sent)
+                }
+            }
+            fh.closeFile()
+            try? inPipe.fileHandleForWriting.close()
+            emit(sent)
+        }
+
+        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        if let id = uploadId { untrackUpload(id) }
+        inv.askpass?.cleanup()
+        if p.terminationStatus != 0 {
+            // 取消或断线时远端会留下半截文件，直接清掉，避免误用
+            _ = run(t, command: "rm -f \(quote(remotePath)) 2>/dev/null", timeout: 20)
+            let msg = String(data: errData, encoding: .utf8) ?? ""
+            return ["error": msg.isEmpty ? "上传已取消" : msg]
+        }
+        return ["ok": true, "bytes": total]
     }
 
     static func mkdir(_ t: Target, path: String) -> [String: Any] {

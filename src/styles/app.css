@@ -1838,3 +1838,43 @@ button:disabled,
 .json-error-msg { color: var(--fg-3); font-size: 12px; margin-bottom: 8px; }
 .json-error-hint { color: var(--fg-3); font-size: 12px; margin-bottom: 10px; }
 .json-raw { white-space: pre-wrap; word-break: break-all; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+
+/* ---------- 上传进度浮层 ---------- */
+.upload-panel {
+  position: fixed; right: 16px; bottom: calc(var(--statusbar-h) + 14px);
+  width: 330px; z-index: 90;
+  display: flex; flex-direction: column; gap: 8px;
+  pointer-events: none;
+}
+.upload-panel.hidden { display: none; }
+.upload-row {
+  pointer-events: auto;
+  background: var(--elev); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: var(--shadow);
+  padding: 10px 12px;
+}
+.upload-head { display: flex; align-items: center; gap: 8px; }
+.upload-name {
+  flex: 1; min-width: 0; font-size: 12px; color: var(--fg);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.upload-cancel {
+  border: 0; background: none; color: var(--fg-3);
+  font: inherit; font-size: 12px; line-height: 18px;
+  padding: 1px 5px; border-radius: 4px; cursor: default;
+}
+.upload-cancel:hover { color: var(--fg); background: var(--panel-2); }
+.upload-bar {
+  height: 4px; border-radius: 2px; margin: 8px 0 6px;
+  background: var(--panel-2); overflow: hidden;
+}
+.upload-bar-fill {
+  height: 100%; width: 0; border-radius: 2px;
+  background: var(--accent);
+  transition: width .18s linear;
+}
+.upload-bar-fill.bad { background: var(--err, #e5484d); }
+.upload-meta { font-size: 11px; color: var(--fg-3); }
+.upload-row.ok .upload-meta { color: var(--fg-2); }
+.upload-row.warn .upload-meta { color: var(--fg-2); }
+.upload-row.bad .upload-meta { color: var(--err, #e5484d); }

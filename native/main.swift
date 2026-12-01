@@ -1101,7 +1101,7 @@ final class API {
                 limit: params["limit"] as? Int ?? 60,
                 caseSensitive: params["caseSensitive"] as? Bool ?? false)
 
-        case "remote.list", "remote.download", "remote.upload", "remote.mkdir",
+        case "remote.list", "remote.download", "remote.upload", "remote.uploadCancel", "remote.mkdir",
              "remote.remove", "remote.rename":
             let t = Remote.Target(
                 host: params["host"] as? String ?? "",
@@ -1117,7 +1117,11 @@ final class API {
                                        to: params["to"] as? String ?? "")
             case "remote.upload":
                 return Remote.upload(t, localPath: params["local"] as? String ?? "",
-                                     to: params["to"] as? String ?? "")
+                                     to: params["to"] as? String ?? "",
+                                     uploadId: params["uploadId"] as? String)
+            case "remote.uploadCancel":
+                Remote.cancelUpload(params["uploadId"] as? String ?? "")
+                return NSNull()
             case "remote.mkdir":
                 return Remote.mkdir(t, path: params["path"] as? String ?? "")
             case "remote.remove":
@@ -1816,6 +1820,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         NSApp.mainMenu = main
     }
 }
+
+// 上传/管道写入在进程被取消后会写已关闭的 fd：默认 SIGPIPE 会直接杀掉整个 app，
+// 这里统一忽略，让 write 返回错误由代码处理。
+_ = signal(SIGPIPE, SIG_IGN)
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
