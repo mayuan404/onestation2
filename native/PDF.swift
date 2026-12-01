@@ -6,8 +6,23 @@ import PDFKit
 
 enum PDFService {
     static let cacheDir: String = {
-        let d = NSTemporaryDirectory() + "betternotebook/pdf"
+        // 必须落在 AllowedRoots 认识的目录里：网页层通过 betternotebook:// 读图片，
+        // 未授权的路径会被 WKWebView 直接 403，表现为「页面框有、内容是空的」。
+        // 之前用的是 NSTemporaryDirectory()（/var/folders/...），不在白名单里，PDF 就全白。
+        let d = Paths.caches + "/pdf"
         try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
+        AllowedRoots.allow(d)
+        // 顺手清理几天前的缓存页，避免看几百页的书攒出几百 MB
+        if let files = try? FileManager.default.contentsOfDirectory(atPath: d) {
+            let cutoff = Date().addingTimeInterval(-3 * 24 * 3600)
+            for f in files {
+                let full = d + "/" + f
+                if let attrs = try? FileManager.default.attributesOfItem(atPath: full),
+                   let m = attrs[.modificationDate] as? Date, m < cutoff {
+                    try? FileManager.default.removeItem(atPath: full)
+                }
+            }
+        }
         return d
     }()
 

@@ -1,5 +1,26 @@
 # 更新记录
 
+## 1.0.21
+
+### 修复：PDF 打开后一片空白
+
+PDF 预览本身是有的（`pdf.info` 拿页数、`pdf.render` 逐页转 PNG、IntersectionObserver 懒加载、
+滚轮缩放、⌘± 缩放、适应宽度）。问题出在**渲染出的 PNG 放在哪**：
+
+- 页面图写到 `NSTemporaryDirectory()/betternotebook/pdf`
+- 网页层通过 `betternotebook://` 读这张图，而 `AllowedRoots` 只放行 `/tmp` 和
+  `~/Library/Caches/onestation2`
+- 于是图片请求被 WKWebView 直接 403：**页面框有、尺寸对，但内容是空的**（`img.complete=true` 而
+  `naturalWidth=0`，这就是"什么都没有"的直接证据）
+
+改法：
+
+- 缓存页改写到 `~/Library/Caches/onestation2/pdf`（本来就在白名单里），并显式 `AllowedRoots.allow`
+- 启动时清理 3 天前的缓存页，避免几百页的书攒出几百 MB
+
+实测《Cloud Atlas》（3 MB / 453 页）：`img.naturalWidth=1400`，首页正常显示。
+
+
 ## 1.0.20
 
 ### 修复：点一下文件，远程树就「先折叠再展开」地重建
