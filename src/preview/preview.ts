@@ -456,6 +456,12 @@ function renderPDF(doc: Doc): HTMLElement {
         pagesHost.append(page)
       })
       applyZoom()
+      // 页框与高度都就位了，这时设置 scrollTop 才不会被 clamp 成 0
+      const want = previewScrollMemo.get(doc.id) ?? 0
+      if (want > 0) {
+        scroll.scrollTop = want
+        requestAnimationFrame(() => { scroll.scrollTop = want })
+      }
     })
     .catch(() => pagesHost.append(el('div', { class: 'pdf-error' }, '无法打开 PDF')))
 
@@ -737,15 +743,25 @@ function scrollTo(article: HTMLElement, target: Element): void {
 
 // 预览滚动位置：切到别的 tab 再回来时，要回到原来的位置而不是顶部
 const previewScrollMemo = new Map<string, number>()
+const SCROLLER_SELECTOR = '.preview-scroll, .pdf-scroll, .epub-scroll'
+
+/** 不同预览的滚动容器不一样：md/csv/json 是 .preview-scroll，pdf 是 .pdf-scroll，epub 是 .epub-scroll。
+ *  之前只查 .preview-scroll，PDF 的滚动位置一直没被记住，切回来就跳顶部。 */
+function scrollerOf(host: HTMLElement): HTMLElement | null {
+  return host.querySelector(SCROLLER_SELECTOR) as HTMLElement | null
+}
 
 /** 记住当前预览的滚动位置。宿主准备丢弃 DOM 时应先调它，
  *  否则下一次 renderPreview 会把「被清空后的 0」当成上次位置写回 memo，
  *  表现就是切回 md 标签跳到头部。 */
 export function memoPreviewScroll(host: HTMLElement): void {
   const id = (host as any).__docId as string | undefined
-  const sc = host.querySelector('.preview-scroll') as HTMLElement | null
+  const sc = scrollerOf(host)
   // 面板被 display:none 时 scrollTop 会读成 0，这时候记下来只会把正确位置覆盖掉
   if (!sc || sc.clientHeight === 0) return
+  // 内容还没铺开（PDF 页框是异步建的）时 scrollTop 恒为 0，
+  // 这时候记下来会把之前的正确位置覆盖掉 —— 这就是 PDF 切回来跳顶部的原因。
+  if (sc.scrollHeight <= sc.clientHeight + 1) return
   if (id) previewScrollMemo.set(id, sc.scrollTop)
 }
 
@@ -754,7 +770,7 @@ export function memoPreviewScroll(host: HTMLElement): void {
  *  所以每次 syncActive 之后都要按 memo 恢复一次。 */
 export function restorePreviewScroll(host: HTMLElement): void {
   const id = (host as any).__docId as string | undefined
-  const sc = host.querySelector('.preview-scroll') as HTMLElement | null
+  const sc = scrollerOf(host)
   if (!id || !sc || sc.clientHeight === 0) return
   const want = previewScrollMemo.get(id)
   if (want != null && Math.abs(sc.scrollTop - want) > 1) sc.scrollTop = want
@@ -767,10 +783,12 @@ export function resetPreviewDoc(host: HTMLElement): void {
 
 export function renderPreview(host: HTMLElement, doc: Doc | null): void {
   const prevId = (host as any).__docId as string | undefined
-  const prevSc = host.querySelector('.preview-scroll') as HTMLElement | null
+  const prevSc = scrollerOf(host)
   const prevScroll = prevSc?.scrollTop ?? 0
   // 面板隐藏时 scrollTop 读出来是 0，不能拿它覆盖已记下的位置
-  if (prevId && prevSc && prevSc.clientHeight > 0) previewScrollMemo.set(prevId, prevScroll)
+  if (prevId && prevSc && prevSc.clientHeight > 0 && prevSc.scrollHeight > prevSc.clientHeight + 1) {
+    previewScrollMemo.set(prevId, prevScroll)
+  }
   clearLineSelection(host)
   host.innerHTML = ''
   if (!doc) { (host as any).__docId = undefined; return }
@@ -781,8 +799,8 @@ export function renderPreview(host: HTMLElement, doc: Doc | null): void {
     // 预览里的 ⌘C 走原生剪贴板，避免 WKWebView 里 select 后复制不生效
     installCopyToNative(host)
   }
-  const sc = host.querySelector('.preview-scroll') as HTMLElement | null
-  if (sc) {
+  const sc = scrollerOf(host)
+  if (sc && doc.kind !== 'pdf' && doc.kind !== 'epub') {
     // DOM 被清过（prevSc 不存在）时 prevScroll 是假的 0，必须走 memo；
     // 只有「同一份 DOM 连续渲染」才沿用 DOM 上的实时位置。
     const target = prevSc ? (prevId === doc.id ? prevScroll : (previewScrollMemo.get(doc.id) ?? 0))

@@ -1,5 +1,27 @@
 # 更新记录
 
+## 1.0.22
+
+### 修复：PDF 切走再切回，滚到顶部
+
+又是「滚动位置」这类问题，PDF 这次叠了两个原因：
+
+1. **找错了滚动容器**：记忆/恢复只看 `.preview-scroll`，而 PDF 用的是 `.pdf-scroll`
+   （EPUB 是 `.epub-scroll`）。判断逻辑本身没用上，位置自然一直没记住
+2. **重建时的 0 覆盖**：PDF 的页框是异步（`pdf.info` → 建页 → `applyZoom`）铺开的。
+   切回来的瞬间滚动器还在、但内容为空，`scrollTop` 恒为 0；此时任何一次
+   `memoPreviewScroll` 都会把之前记下的正确值覆盖成 0
+
+改法：
+
+- 滚动器统一用 `.preview-scroll, .pdf-scroll, .epub-scroll` 查找
+- 记录前加保护：`scrollHeight <= clientHeight + 1`（内容还不可滚动）时**不记录**
+- PDF 在页框与高度就绪后再恢复位置，并补一帧 `requestAnimationFrame`
+
+实测：PDF 滚到 2000 → 切 md → 切回 = 2000；PDF 滚到 1500 → 开终端 → 切回 = 1500；
+md 自己的位置（400）不受影响。
+
+
 ## 1.0.21
 
 ### 修复：PDF 打开后一片空白
