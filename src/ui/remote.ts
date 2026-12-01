@@ -1,5 +1,5 @@
 import { invoke } from '../lib/bridge'
-import { uploadWithProgress } from './uploads'
+import { downloadWithProgress, uploadWithProgress } from './uploads'
 import { el, clear } from '../lib/dom'
 import { dirname, humanSize, relativeTime } from '../lib/files'
 import { fileIcon, icon, iconColor } from '../lib/icons'
@@ -401,9 +401,7 @@ export class RemotePanel {
   private async downloadTo(name: string): Promise<void> {
     const target = await invoke<string | null>('ui.savePanel', { name }).catch(() => null)
     if (!target) return
-    this.deps.toast('正在下载…', 1500)
-    const res = await invoke<any>('remote.download', { ...this.target(), path: this.join(name), to: target })
-      .catch((e) => ({ error: e.message }))
+    const res = await downloadWithProgress(this.target() as unknown as Record<string, any>, this.join(name), target, name)
     if (res?.error) this.deps.toast(String(res.error).slice(0, 80), 4000)
     else this.deps.toast(`已下载到 ${target.split('/').pop()}`, 2500)
   }

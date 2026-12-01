@@ -1101,7 +1101,7 @@ final class API {
                 limit: params["limit"] as? Int ?? 60,
                 caseSensitive: params["caseSensitive"] as? Bool ?? false)
 
-        case "remote.list", "remote.download", "remote.upload", "remote.uploadCancel", "remote.mkdir",
+        case "remote.list", "remote.download", "remote.downloadCancel", "remote.upload", "remote.uploadCancel", "remote.mkdir",
              "remote.remove", "remote.rename":
             let t = Remote.Target(
                 host: params["host"] as? String ?? "",
@@ -1114,13 +1114,14 @@ final class API {
                 return Remote.list(t, path: params["path"] as? String ?? ".")
             case "remote.download":
                 return Remote.download(t, path: params["path"] as? String ?? "",
-                                       to: params["to"] as? String ?? "")
+                                       to: params["to"] as? String ?? "",
+                                       transferId: params["transferId"] as? String)
             case "remote.upload":
                 return Remote.upload(t, localPath: params["local"] as? String ?? "",
                                      to: params["to"] as? String ?? "",
                                      uploadId: params["uploadId"] as? String)
-            case "remote.uploadCancel":
-                Remote.cancelUpload(params["uploadId"] as? String ?? "")
+            case "remote.uploadCancel", "remote.downloadCancel":
+                Remote.cancelTransfer((params["uploadId"] ?? params["transferId"]) as? String ?? "")
                 return NSNull()
             case "remote.mkdir":
                 return Remote.mkdir(t, path: params["path"] as? String ?? "")

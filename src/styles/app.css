@@ -1854,6 +1854,12 @@ button:disabled,
   padding: 10px 12px;
 }
 .upload-head { display: flex; align-items: center; gap: 8px; }
+.upload-dir {
+  flex: 0 0 auto; font-size: 10.5px; line-height: 16px;
+  padding: 0 6px; border-radius: 4px;
+  color: var(--fg-2); background: var(--panel-2); border: 1px solid var(--line);
+}
+.upload-dir.down { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 .upload-name {
   flex: 1; min-width: 0; font-size: 12px; color: var(--fg);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

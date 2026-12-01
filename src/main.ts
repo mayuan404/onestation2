@@ -22,7 +22,7 @@ import { PreviewSearch } from './ui/preview-search'
 import { remoteRootPath } from './ui/sidebar'
 import { ctx } from './lib/ctx'
 import { uploadFilesToDir } from './ui/remote'
-import { uploadWithProgress } from './ui/uploads'
+import { downloadWithProgress, uploadWithProgress } from './ui/uploads'
 
 // WKWebView 在部分系统版本上不会按 CSS 刷新光标（手形只在极少数帧出现）。
 // 这里把每一帧下鼠标所在元素的计算光标值经桥接推给原生，由 AppKit 直接 set，
@@ -1371,12 +1371,11 @@ async function openRemoteSearchHit(hit: any): Promise<void> {
   const cacheRoot = homeDir || '/tmp'
   const safeId = String(profile.id).replace(/[^a-zA-Z0-9_-]/g, '_')
   const local = `${cacheRoot}/Library/Caches/SuperWorkStation/remote/${safeId}${hit.abs}`
-  toast('正在从远端下载…', 1500)
   try {
     await invoke('fs.mkdir', { path: dirname(local) }).catch(() => {})
-    const res = await invoke<any>('remote.download', {
-      ...remoteTargetForProfile(profile), path: hit.abs, to: local
-    }).catch((e: any) => ({ error: e.message }))
+    const res = await downloadWithProgress(
+      remoteTargetForProfile(profile) as unknown as Record<string, any>, hit.abs, local, hit.name
+    )
     if (res?.error) throw new Error(String(res.error))
     remoteBacking.set(local, { profile, remote: hit.abs })
     await openFile(local, hit.name)
@@ -2573,6 +2572,8 @@ async function boot(): Promise<void> {
   // 测试钩子：带进度上传（走真实 native 流式上传 + 进度浮层）
   uploadProbe: (target: Record<string, any>, local: string, to: string, name: string) =>
     uploadWithProgress(target, local, to, name),
+  downloadProbe: (target: Record<string, any>, remotePath: string, to: string, name: string) =>
+    downloadWithProgress(target, remotePath, to, name),
   type: (t: string) => {
     const d = S.activeDoc()
     if (!d) return

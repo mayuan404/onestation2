@@ -256,39 +256,129 @@ enum Remote {
         return ["hits": hits]
     }
 
-    static func download(_ t: Target, path: String, to: String) -> [String: Any] {
-        let res = run(t, command: "LC_ALL=C cat -- \(quote(path))", timeout: 300)
-        if res.code != 0 {
-            return ["error": String(data: res.err, encoding: .utf8) ?? "下载失败"]
+    /// 下载：流式读 ssh stdout → 本地 .part，成功才改名成目标文件。
+    /// 失败/取消只删 .part，绝不留半截文件，也不动已存在的同名文件。
+    static func download(_ t: Target, path: String, to: String, transferId: String? = nil) -> [String: Any] {
+        var total = 0
+        if !t.mockLocal {
+            let st = run(t, command: "stat -c '%s' \(quote(path)) 2>/dev/null || stat -f '%z' \(quote(path))", timeout: 30)
+            total = Int((String(data: st.out, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        }
+        if t.mockLocal {
+            let res = run(t, command: "LC_ALL=C cat -- \(quote(path))", timeout: 300)
+            if res.code != 0 { return ["error": String(data: res.err, encoding: .utf8) ?? "下载失败"] }
+            do {
+                try FileManager.default.createDirectory(atPath: (to as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try res.out.write(to: URL(fileURLWithPath: to))
+                if let id = transferId {
+                    API.shared.bridge?.emit("remote.downloadProgress", ["id": id, "received": res.out.count, "total": res.out.count])
+                }
+                return ["path": to, "bytes": res.out.count]
+            } catch { return ["error": "写入失败：\(error.localizedDescription)"] }
+        }
+
+        let tmp = to + ".onestation2-part"
+        try? FileManager.default.createDirectory(atPath: (to as NSString).deletingLastPathComponent,
+                                                 withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: tmp, contents: nil)
+        guard let fh = FileHandle(forWritingAtPath: tmp) else { return ["error": "无法写入本地文件"] }
+
+        _ = ensureMaster(t)
+        let inv = invocation(t, command: "LC_ALL=C cat -- \(quote(path))")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+        p.arguments = inv.args
+        var env = ProcessInfo.processInfo.environment
+        for (k, v) in inv.env { env[k] = v }
+        p.environment = env
+        let outPipe = Pipe(), errPipe = Pipe()
+        p.standardOutput = outPipe
+        p.standardError = errPipe
+        p.standardInput = Pipe()
+        do {
+            try p.run()
+        } catch {
+            inv.askpass?.cleanup()
+            try? FileManager.default.removeItem(atPath: tmp)
+            return ["error": error.localizedDescription]
+        }
+        if let id = transferId { trackTransfer(id, p) }
+
+        let emit: (Int) -> Void = { received in
+            guard let id = transferId else { return }
+            DispatchQueue.main.async {
+                API.shared.bridge?.emit("remote.downloadProgress", ["id": id, "received": received, "total": total])
+            }
+        }
+        emit(0)
+
+        var received = 0
+        var lastEmit = Date.distantPast
+        let reader = outPipe.fileHandleForReading
+        while true {
+            let chunk = reader.availableData
+            if chunk.isEmpty { break }
+            do { try fh.write(contentsOf: chunk) } catch { break }
+            received += chunk.count
+            let now = Date()
+            if now.timeIntervalSince(lastEmit) > 0.12 {
+                lastEmit = now
+                emit(received)
+            }
+        }
+        try? fh.close()
+        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        if let id = transferId { untrackTransfer(id) }
+        inv.askpass?.cleanup()
+        emit(received)
+
+        let complete = p.terminationStatus == 0 && (total == 0 || received == total)
+        guard complete else {
+            try? FileManager.default.removeItem(atPath: tmp)
+            let msg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return ["error": msg.isEmpty ? (p.terminationStatus == 0 ? "下载不完整，已清理" : "下载已取消") : msg]
         }
         do {
-            try FileManager.default.createDirectory(
-                atPath: (to as NSString).deletingLastPathComponent,
-                withIntermediateDirectories: true)
-            try res.out.write(to: URL(fileURLWithPath: to))
-            return ["path": to, "bytes": res.out.count]
+            if FileManager.default.fileExists(atPath: to) {
+                try FileManager.default.removeItem(atPath: to)
+            }
+            try FileManager.default.moveItem(atPath: tmp, toPath: to)
         } catch {
+            try? FileManager.default.removeItem(atPath: tmp)
             return ["error": "写入失败：\(error.localizedDescription)"]
         }
+        return ["path": to, "bytes": received]
     }
 
     // ---------- 上传：流式 + 进度 ----------
-    private static let uploadLock = NSLock()
-    private static var runningUploads: [String: Process] = [:]
+    private static let transferLock = NSLock()
+    private static var runningTransfers: [String: Process] = [:]
 
-    static func cancelUpload(_ id: String) {
-        uploadLock.lock()
-        let p = runningUploads[id]
-        uploadLock.unlock()
+    static func cancelTransfer(_ id: String) {
+        transferLock.lock()
+        let p = runningTransfers[id]
+        transferLock.unlock()
         p?.terminate()
     }
 
-    private static func trackUpload(_ id: String, _ p: Process) {
-        uploadLock.lock(); runningUploads[id] = p; uploadLock.unlock()
+    private static func trackTransfer(_ id: String, _ p: Process) {
+        transferLock.lock(); runningTransfers[id] = p; transferLock.unlock()
     }
 
-    private static func untrackUpload(_ id: String) {
-        uploadLock.lock(); runningUploads.removeValue(forKey: id); uploadLock.unlock()
+    private static func untrackTransfer(_ id: String) {
+        transferLock.lock(); runningTransfers.removeValue(forKey: id); transferLock.unlock()
+    }
+
+    /// 上传时的临时远端文件：先写 .part，成功后再 mv 覆盖目标，
+    /// 这样上传失败/取消不会毁掉远端已有的同名文件。
+    private static func partPath(_ path: String) -> String { path + ".onestation2-part" }
+
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var total = 0
+        func add(_ n: Int) -> Int { lock.lock(); total += n; let v = total; lock.unlock(); return v }
+        var value: Int { lock.lock(); let v = total; lock.unlock(); return v }
     }
 
     static func upload(_ t: Target, localPath: String, to remotePath: String, uploadId: String? = nil) -> [String: Any] {
@@ -315,7 +405,11 @@ enum Remote {
             return ["error": "本地文件不存在"]
         }
         _ = ensureMaster(t)
-        let inv = invocation(t, command: "cat > \(quote(remotePath))")
+        let tmpPath = partPath(remotePath)
+        // 只写 .part：mv 必须由客户端在「确认字节数完整」之后再做。
+        // 否则取消时本地 ssh 被杀，远端 cat 收到 EOF 会正常退出 0，
+        // 命令里的 && mv 就会把半截文件覆盖到目标上（实测踩过）。
+        let inv = invocation(t, command: "cat > \(quote(tmpPath))")
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
         p.arguments = inv.args
@@ -332,8 +426,9 @@ enum Remote {
             inv.askpass?.cleanup()
             return ["error": error.localizedDescription]
         }
-        if let id = uploadId { trackUpload(id, p) }
+        if let id = uploadId { trackTransfer(id, p) }
 
+        let sentBytes = Counter()
         let emit: (Int) -> Void = { sent in
             guard let id = uploadId else { return }
             DispatchQueue.main.async {
@@ -351,6 +446,7 @@ enum Remote {
                 if data.isEmpty { break }
                 do { try inPipe.fileHandleForWriting.write(contentsOf: data) } catch { break }
                 sent += data.count
+                _ = sentBytes.add(data.count)
                 let now = Date()
                 if now.timeIntervalSince(lastEmit) > 0.12 {
                     lastEmit = now
@@ -364,13 +460,20 @@ enum Remote {
 
         let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        if let id = uploadId { untrackUpload(id) }
+        if let id = uploadId { untrackTransfer(id) }
         inv.askpass?.cleanup()
-        if p.terminationStatus != 0 {
-            // 取消或断线时远端会留下半截文件，直接清掉，避免误用
-            _ = run(t, command: "rm -f \(quote(remotePath)) 2>/dev/null", timeout: 20)
+        // 只要没有完整传完（取消、断线、读本地失败），一律清理远端临时文件
+        let complete = p.terminationStatus == 0 && sentBytes.value >= total
+        guard complete else {
+            _ = run(t, command: "rm -f \(quote(tmpPath)) 2>/dev/null", timeout: 20)
             let msg = String(data: errData, encoding: .utf8) ?? ""
-            return ["error": msg.isEmpty ? "上传已取消" : msg]
+            return ["error": msg.isEmpty ? (p.terminationStatus == 0 ? "上传不完整，已清理" : "上传已取消") : msg]
+        }
+        // 完整收齐后才落盘：失败了目标文件保持原样
+        let mv = run(t, command: "mv -f \(quote(tmpPath)) \(quote(remotePath)) 2>&1", timeout: 30)
+        if mv.code != 0 {
+            _ = run(t, command: "rm -f \(quote(tmpPath)) 2>/dev/null", timeout: 20)
+            return ["error": String(data: mv.out, encoding: .utf8) ?? "重命名失败"]
         }
         return ["ok": true, "bytes": total]
     }

@@ -3,8 +3,11 @@
 import { el } from '../lib/dom'
 import { invoke, onEvent } from '../lib/bridge'
 
+type Direction = 'up' | 'down'
+
 interface UploadRow {
   id: string
+  kind: Direction
   name: string
   sent: number
   total: number
@@ -44,14 +47,16 @@ function mountRow(r: UploadRow): void {
 
   const bar = el('div', { class: 'upload-bar-fill' }) as HTMLElement
   const meta = el('div', { class: 'upload-meta' }, '准备中…')
+  const tag = el('span', { class: `upload-dir ${r.kind}` }, r.kind === 'up' ? '上传' : '下载')
   const title = el('div', { class: 'upload-name', title: r.name }, r.name)
   const cancel = el('button', { class: 'upload-cancel', title: '取消上传' }, '✕') as HTMLButtonElement
   cancel.addEventListener('click', () => {
-    invoke('remote.uploadCancel', { uploadId: r.id }).catch(() => {})
+    if (r.kind === 'up') invoke('remote.uploadCancel', { uploadId: r.id }).catch(() => {})
+    else invoke('remote.downloadCancel', { transferId: r.id }).catch(() => {})
     r.meta.textContent = '正在取消…'
   })
   const node = el('div', { class: 'upload-row' },
-    el('div', { class: 'upload-head' }, title, cancel),
+    el('div', { class: 'upload-head' }, tag, title, cancel),
     el('div', { class: 'upload-bar' }, bar),
     meta)
   r.bar = bar
@@ -70,9 +75,9 @@ function refreshPanelVisibility(): void {
   }, 1400)
 }
 
-export function trackUpload(id: string, name: string, total = 0): void {
+export function trackTransfer(id: string, name: string, kind: Direction, total = 0): void {
   const row: UploadRow = {
-    id, name, sent: 0, total,
+    id, kind, name, sent: 0, total,
     startedAt: Date.now(), lastAt: Date.now(), lastSent: 0, rate: 0,
     node: el('div'), bar: el('div'), meta: el('div'), done: false
   }
@@ -92,7 +97,7 @@ function renderRow(r: UploadRow): void {
   r.meta.textContent = parts.join('  ·  ')
 }
 
-export function updateUpload(id: string, sent: number, total: number): void {
+export function updateTransfer(id: string, sent: number, total: number): void {
   const r = rows.get(id)
   if (!r || r.done) return
   if (total > 0) r.total = total
@@ -111,7 +116,7 @@ export function updateUpload(id: string, sent: number, total: number): void {
   renderRow(r)
 }
 
-export function finishUpload(id: string, ok: boolean, error?: string): void {
+export function finishTransfer(id: string, ok: boolean, error?: string): void {
   const r = rows.get(id)
   if (!r) return
   r.done = true
@@ -131,7 +136,11 @@ export function finishUpload(id: string, ok: boolean, error?: string): void {
 
 onEvent('remote.uploadProgress', (p: any) => {
   if (!p?.id) return
-  updateUpload(String(p.id), Number(p.sent) || 0, Number(p.total) || 0)
+  updateTransfer(String(p.id), Number(p.sent) || 0, Number(p.total) || 0)
+})
+onEvent('remote.downloadProgress', (p: any) => {
+  if (!p?.id) return
+  updateTransfer(String(p.id), Number(p.received) || 0, Number(p.total) || 0)
 })
 
 let seq = 0
@@ -144,15 +153,37 @@ export async function uploadWithProgress(
   name: string
 ): Promise<{ error?: string }> {
   const id = `up-${Date.now().toString(36)}-${seq++}`
-  trackUpload(id, name)
+  trackTransfer(id, name, 'up')
   try {
     const res = await invoke<any>('remote.upload', { ...target, local, to, uploadId: id })
     const error = res?.error ? String(res.error) : undefined
-    finishUpload(id, !error, error)
+    finishTransfer(id, !error, error)
     return res ?? {}
   } catch (e: any) {
     const msg = e?.message ?? String(e)
-    finishUpload(id, false, msg)
+    finishTransfer(id, false, msg)
+    return { error: msg }
+  }
+}
+
+
+/** 带进度下载一个远端文件；失败/取消由 native 清理半截文件 */
+export async function downloadWithProgress(
+  target: Record<string, any>,
+  remotePath: string,
+  to: string,
+  name: string
+): Promise<{ error?: string; path?: string }> {
+  const id = `dn-${Date.now().toString(36)}-${seq++}`
+  trackTransfer(id, name, 'down')
+  try {
+    const res = await invoke<any>('remote.download', { ...target, path: remotePath, to, transferId: id })
+    const error = res?.error ? String(res.error) : undefined
+    finishTransfer(id, !error, error)
+    return res ?? {}
+  } catch (e: any) {
+    const msg = e?.message ?? String(e)
+    finishTransfer(id, false, msg)
     return { error: msg }
   }
 }
