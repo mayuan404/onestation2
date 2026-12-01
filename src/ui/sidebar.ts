@@ -97,6 +97,26 @@ export class Sidebar {
     return out
   }
   private token = 0
+  /** 每个分区记住用户的实际滚动位置：DOM 重建期间读到 0 不能覆盖它 */
+  private scrollMem: Record<SidebarTab, number> = { local: 0, remote: 0 }
+  private restoringScroll = false
+  private refreshChain: Promise<void> = Promise.resolve()
+
+  /** 真正滚动的是 .tree-pane（.tree 自己是 overflow:hidden）。
+   *  之前一直在存/取 .tree.scrollTop，那个值永远是 0，所以每次都跳回顶部。 */
+  private paneFor(tab: SidebarTab): HTMLElement {
+    return tab === 'local' ? this.localPane : this.remotePane
+  }
+
+  private restoreScroll(top: number): void {
+    const pane = this.paneFor(this.tab)
+    this.restoringScroll = true
+    pane.scrollTop = top
+    requestAnimationFrame(() => {
+      pane.scrollTop = top
+      this.restoringScroll = false
+    })
+  }
   private drag: {
     path: string
     name: string
@@ -116,6 +136,12 @@ export class Sidebar {
     this.list.tabIndex = 0
     this.list.setAttribute('role', 'tree')
     this.list.addEventListener('keydown', (ev) => this.onTreeKey(ev))
+    for (const [tab, pane] of [['local', this.localPane], ['remote', this.remotePane]] as Array<[SidebarTab, HTMLElement]>) {
+      pane.addEventListener('scroll', () => {
+        if (this.restoringScroll) return
+        this.scrollMem[tab] = pane.scrollTop
+      })
+    }
     this.foot = el('div', { class: 'sidebar-foot' })
     this.root = el('aside', { class: 'sidebar' }, this.buildHead(), this.list, this.foot)
     this.applyTab()
@@ -429,6 +455,13 @@ export class Sidebar {
   }
 
   async refresh(): Promise<void> {
+    // 串行执行：两次刷新交错时，后一个会在前一个刚 clear 的 DOM 上读到 scrollTop=0
+    const run = this.refreshChain.then(() => this.refreshOnce())
+    this.refreshChain = run.catch(() => {})
+    return run
+  }
+
+  private async refreshOnce(): Promise<void> {
     this.dirty = false
     const focused = document.activeElement as HTMLElement | null
     const focusPath = focused?.classList.contains('tree-row') ? focused.dataset.path : undefined
@@ -499,21 +532,20 @@ export class Sidebar {
         await this.renderDir(frag, root, 1, token)
       }
     }
-    const scrollTop = this.list.scrollTop
     clear(this.localPane)
     this.localPane.append(frag)
-    this.list.scrollTop = scrollTop
+    this.restoreScroll(this.scrollMem.local)
   }
 
   /** 先铺根节点，再逐个补展开的子目录，切过去不会先看到一块空白 */
   private async paintRemote(token: number): Promise<void> {
     const remoteRoots = state.remoteRoots ?? []
-    const scrollTop = this.list.scrollTop
     clear(this.remotePane)
     if (!remoteRoots.length) {
       const hint = el('div', { class: 'tree-empty small clickable' }, '还没有远程工作区\n点下面的「添加远程」挂一个 SSH 仓库')
       hint.addEventListener('click', () => this.actions?.addRemoteRoot())
       this.remotePane.append(hint)
+      this.restoreScroll(0)
       return
     }
     for (const rr of remoteRoots) {
@@ -534,7 +566,7 @@ export class Sidebar {
         ref = node.nextSibling
       }
     }
-    this.list.scrollTop = scrollTop
+    this.restoreScroll(this.scrollMem.remote)
   }
 
   /** 后台拉取每个远程仓库的 git 状态，有变化才重画一次树 */
