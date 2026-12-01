@@ -540,32 +540,27 @@ export class Sidebar {
   /** 先铺根节点，再逐个补展开的子目录，切过去不会先看到一块空白 */
   private async paintRemote(token: number): Promise<void> {
     const remoteRoots = state.remoteRoots ?? []
-    clear(this.remotePane)
+    const frag = document.createDocumentFragment()
     if (!remoteRoots.length) {
       const hint = el('div', { class: 'tree-empty small clickable' }, '还没有远程工作区\n点下面的「添加远程」挂一个 SSH 仓库')
       hint.addEventListener('click', () => this.actions?.addRemoteRoot())
-      this.remotePane.append(hint)
+      frag.append(hint)
+      this.remotePane.replaceChildren(frag)
       this.restoreScroll(0)
       return
     }
+    // 全部在 fragment 里建好再一次性替换：中间不出现「只有根节点」的空档
     for (const rr of remoteRoots) {
-      this.remotePane.append(this.rootRow(remoteRootPath(rr), rr.name, 'remote'))
-    }
-    for (const rr of remoteRoots) {
-      if (token !== this.token) return
       const rootPath = remoteRootPath(rr)
+      frag.append(this.rootRow(rootPath, rr.name, 'remote'))
+      if (token !== this.token) return
       if (!state.expanded.has(rootPath)) continue
       const box = el('div')
       await this.renderDir(box, rootPath, 1, token)
       if (token !== this.token) return
-      const anchor = this.remotePane.querySelector(`.tree-row[data-path="${CSS.escape(rootPath)}"]`)
-      if (!anchor) continue
-      let ref = anchor.nextSibling
-      for (const node of Array.from(box.childNodes)) {
-        this.remotePane.insertBefore(node, ref)
-        ref = node.nextSibling
-      }
+      for (const node of Array.from(box.childNodes)) frag.append(node)
     }
+    this.remotePane.replaceChildren(frag)
     this.restoreScroll(this.scrollMem.remote)
   }
 

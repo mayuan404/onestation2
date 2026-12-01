@@ -2254,7 +2254,10 @@ async function boot(): Promise<void> {
 
   S.subscribe((kind) => {
     if (kind === 'active' || kind === 'docs') saveSession()
-    if (kind === 'active') refreshRemoteTree()
+    // 注意：这里以前每次 active 变化都 refreshRemoteTree()，而「点任意文件/切标签」都会触发 active —
+    // 于是点一下文件就要把远程树整个重建一遍：先清空再逐个 ssh 列目录，
+    // 表现为「树先折叠再展开」的闪烁，滚动位置也跟着变。
+    // 远程树的新鲜度改由窗口回焦 / 切到远程分区 / 手动刷新保证。
     if (kind === 'root') { sidebar.refresh(); renderTitle() }
     else if (kind === 'active' || kind === 'docs') {
       syncActive()
