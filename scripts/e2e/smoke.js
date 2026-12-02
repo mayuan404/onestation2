@@ -6,6 +6,7 @@
   let pass = 0, fail = 0;
   const check = (name, ok) => { ok ? pass++ : fail++; L((ok ? 'PASS ' : 'FAIL ') + name) }
   try {
+    try { await window.__betternotebook.resetSplit?.() } catch {}
     await sleep(1500);
     check('fs.list works', (await inv('fs.exists', { path: '/tmp' })) === true);
     check('scheme blocks ~/.ssh',

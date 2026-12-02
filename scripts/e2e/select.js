@@ -17,6 +17,7 @@
   }
 
   try {
+    try { await window.__betternotebook.resetSplit?.() } catch {}
     await sleep(1500)
     const p = '/tmp/e2e-select.md'
     await window.__betternotebook.invoke('fs.write', { path: p, text: 'AAAA BBBB\nCCCC DDDD\nEEEE FFFF\n' })

@@ -292,6 +292,10 @@ export class Editor {
   /** 每个文档的滚动位置：setState 会把滚动归零，切回标签时需要手动恢复 */
   private scrollMemo = new Map<string, number>()
   private langToken = 0
+  /** 已加载的语言扩展缓存 + 当前已应用的语言，避免每次都重新异步加载/重配 */
+  private langCache = new Map<string, Extension>()
+  private appliedLangExt = ''
+  private appliedYaml = false
   onChange: (text: string) => void = () => {}
   onCursor: (info: { line: number; col: number; selChars: number; selLines: number; lines: number }) => void = () => {}
   /** 点击行尾 blame 标注（参数是提交 hash） */
@@ -411,7 +415,11 @@ export class Editor {
     return this.view.state.doc.lineAt(pos).number
   }
 
-  setDoc(doc: Doc | null): void {
+  setDoc(doc: Doc | null, force = false): void {
+    // 重复设置同一份文档（分屏时每次 syncActive 都会调用）直接忽略：
+    // 重建 EditorState 会重排整屏、重配语法高亮——表现就是「切标签时文字颜色闪一下」，
+    // 更糟的是缓存里的 state 可能是旧的，会把刚输入的内容顶回去。
+    if (!force && doc && this.doc && doc.id === this.doc.id) return
     this.syncing = true
     try {
       this.setDocInner(doc)
@@ -434,9 +442,13 @@ export class Editor {
     if (cached) {
       this.view.setState(cached)
     } else {
-      const st = EditorState.create({ doc: doc.text, extensions: this.extensions(this.isDark(), null) })
+      // 语言扩展已经加载过就直接带上，避免首帧素色、下一帧才着色（切标签时的“颜色闪一下”）
+      const ext = (doc.ext || '').toLowerCase()
+      const cachedLang = this.langCache.get(ext) ?? null
+      const st = EditorState.create({ doc: doc.text, extensions: this.extensions(this.isDark(), cachedLang) })
       this.view.setState(st)
       this.states.set(doc.id, st)
+      this.appliedLangExt = cachedLang ? ext : ''
     }
     this.trimStates()
     // setState 后滚动被重置：等一帧布局完成再恢复上次的位置
@@ -460,16 +472,29 @@ export class Editor {
     const ext = (doc.ext || '').toLowerCase()
     const isYaml = ext === 'yaml' || ext === 'yml'
     this.view.dom.dataset.lang = ext
-    this.view.dispatch({ effects: this.yamlComp.reconfigure(isYaml ? yamlScalarExtension : []) })
-    const loader = langLoader(doc.ext)
+    if (this.appliedYaml !== isYaml) {
+      this.appliedYaml = isYaml
+      this.view.dispatch({ effects: this.yamlComp.reconfigure(isYaml ? yamlScalarExtension : []) })
+    }
+    if (this.appliedLangExt === ext) return
     const token = ++this.langToken
+    const cached = this.langCache.get(ext)
+    if (cached) {
+      this.appliedLangExt = ext
+      this.view.dispatch({ effects: this.langComp.reconfigure(cached) })
+      return
+    }
+    const loader = langLoader(doc.ext)
     if (!loader) {
+      this.appliedLangExt = ext
       this.view.dispatch({ effects: this.langComp.reconfigure([]) })
       return
     }
-    loader().then((ext) => {
+    loader().then((e) => {
+      this.langCache.set(ext, e)
       if (token !== this.langToken) return
-      this.view.dispatch({ effects: this.langComp.reconfigure(ext) })
+      this.appliedLangExt = ext
+      this.view.dispatch({ effects: this.langComp.reconfigure(e) })
     }).catch(() => {})
   }
 

@@ -260,6 +260,7 @@ function buildShell(): void {
 
   const resizer = el('div', { class: 'resizer' })
   ui.tabbar = el('div', { class: 'tabbar' })
+  ui.tabbar2 = el('div', { class: 'tabbar tabbar-right' })
   ui.editorHost = el('div', { class: 'editor-host' })
   ui.previewHost = el('div', { class: 'preview-host' })
   ui.editorPane = el('div', { class: 'pane editor-pane' }, ui.editorHost)
@@ -277,7 +278,8 @@ function buildShell(): void {
   const panes = el('div', { class: 'panes' }, ui.emptyHost, ui.editorPane, ui.previewPane, ui.splitDivider, ui.splitPane, ui.lockHost, ui.cosmosHost, ui.gitHost)
   ui.panes = panes
   ui.statusbar = el('footer', { class: 'statusbar' })
-  const workspace = el('section', { class: 'workspace' }, ui.tabbar, panes, ui.statusbar)
+  ui.tabbarRow = el('div', { class: 'tabbar-row' }, ui.tabbar, ui.tabbar2)
+  const workspace = el('section', { class: 'workspace' }, ui.tabbarRow, panes, ui.statusbar)
   const main = el('div', { class: 'main' }, sidebar.root, resizer, workspace)
 
   root.append(titlebar, main)
@@ -706,6 +708,9 @@ function renderTabsBar(): void {
   const s = S.state.settings
   const leftDocs = s.splitEnabled ? S.state.docs.filter((d) => groupOf(d) === 'left') : S.state.docs
   const rightDocs = s.splitEnabled ? S.state.docs.filter((d) => groupOf(d) === 'right') : []
+  const splitOn = s.splitEnabled && rightDocs.length > 0
+  ui.tabbarRow.classList.toggle('split', splitOn)
+  ui.splitPane && (ui.splitPane.style.display = splitOn ? 'flex' : 'none')
   renderTabs(ui.tabbar, leftDocs, S.state.activeId, {
     select: (id) => {
       clearTabActivity(id)
@@ -723,7 +728,31 @@ function renderTabsBar(): void {
     newTab: () => newUntitled(),
     closeMenu: (id, ev) => tabMenu(id, ev),
     move: (id, beforeId) => S.moveDoc(id, beforeId)
-  }, tabActivity, termStates, s.splitEnabled && rightDocs.length ? { right: rightDocs } : undefined)
+  }, tabActivity, termStates, { showAdd: !splitOn })
+  if (splitOn) {
+    renderTabs(ui.tabbar2, rightDocs, S.state.activeId, {
+      select: (id) => {
+        clearTabActivity(id)
+        const doc = docById(id)
+        if (doc) { s.splitRightId = id; s.splitFocus = 'right' }
+        S.setActive(id)
+      },
+      close: (id) => closeTab(id),
+      newTab: () => {
+        newUntitled()
+        const d = S.activeDoc()
+        if (d && d.editable) {
+          d.group = 'right'
+          s.splitRightId = d.id
+          s.splitFocus = 'right'
+          S.saveSettings()
+          syncActive()
+        }
+      },
+      closeMenu: (id, ev) => tabMenu(id, ev),
+      move: (id, beforeId) => S.moveDoc(id, beforeId)
+    }, tabActivity, termStates, { showAdd: true })
+  }
 }
 
 /* ---------------- 左右分屏（两个标签组） ---------------- */
@@ -782,6 +811,7 @@ function focusSplitPane(side: 'left' | 'right'): void {
 function applySplitRatio(): void {
   const r = Math.min(0.75, Math.max(0.25, Number(S.state.settings.splitRatio) || 0.5))
   ui.panes.style.setProperty('--split-left', `${Math.round(r * 100)}%`)
+  ui.tabbarRow?.style.setProperty('--split-left', `${Math.round(r * 100)}%`)
 }
 
 function enableSplit(id: string): void {
@@ -2447,7 +2477,7 @@ const onFsChange = debounce(async (payload: { paths: string[] }) => {
           doc.mtime = res.mtime
           editor.forget(doc.id)
           if (doc.id === S.state.activeId) {
-            editor.setDoc(doc)
+            editor.setDoc(doc, true)
             previewDocId = ''
             previewText = ''
             S.emit('active')
@@ -2941,6 +2971,19 @@ async function boot(): Promise<void> {
   },
 
   openTerm: (kind: string) => openTerminal({ id: 'local', name: '终端', kind: (kind as any) || 'local' }),
+  // 测试钩子：强制关掉分屏（e2e 前重置，避免持久化的分屏状态影响断言）
+  resetSplit: () => {
+    const s = S.state.settings
+    for (const d of S.state.docs) d.group = 'left'
+    s.splitEnabled = false
+    s.splitLeftId = null
+    s.splitRightId = null
+    s.splitLeftPath = ''
+    s.splitRightPath = ''
+    S.saveSettings()
+    syncActive()
+    return true
+  },
   // 测试钩子：调界面字号（n=小时数, follow=是否跟随内容）
   uiType: (n: number, follow = false) => {
     S.state.settings.uiFontSize = n
@@ -2958,7 +3001,7 @@ async function boot(): Promise<void> {
     if (!d) return
     d.text = t
     d.dirty = t !== d.saved
-    editor.setDoc(d)
+    editor.setDoc(d, true)
     editor.setIssues(d.path, d.issues)
     S.emit('docs')
   },

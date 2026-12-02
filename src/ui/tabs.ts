@@ -13,15 +13,12 @@ export interface TabActions {
 let lastActive: string | null = null
 
 export function renderTabs(host: HTMLElement, docs: Doc[], activeId: string | null, actions: TabActions,
-                          activity?: Set<string>, states?: Map<string, string>, split?: { right: Doc[] }): void {
+                          activity?: Set<string>, states?: Map<string, string>,
+                          opts: { showAdd?: boolean } = {}): void {
   clear(host)
   let dragId: string | null = null
   const nameCounts = new Map<string, number>()
-  const rightDocs = split?.right ?? []
-  const entries: Array<{ doc: Doc; grp: 'left' | 'right' }> = [
-    ...docs.map((d) => ({ doc: d, grp: 'left' as const })),
-    ...rightDocs.map((d) => ({ doc: d, grp: 'right' as const }))
-  ]
+  const entries: Array<{ doc: Doc; grp: 'left' | 'right' }> = docs.map((d) => ({ doc: d, grp: 'left' as const }))
   for (const { doc: d } of entries) nameCounts.set(d.name, (nameCounts.get(d.name) ?? 0) + 1)
   const detailCounts = new Map<string, number>()
   for (const d of docs) {
@@ -45,13 +42,7 @@ export function renderTabs(host: HTMLElement, docs: Doc[], activeId: string | nu
     }, { passive: false })
   }
 
-  let lastGrp: 'left' | 'right' | null = null
   for (const { doc, grp } of entries) {
-    if (grp === 'right' && lastGrp !== 'right') {
-      // 右栏标签组与左栏之间放一条分隔线：一眼能看出它属于右边
-      scroll.append(el('div', { class: 'tab-group-sep' }))
-    }
-    lastGrp = grp
     const active = doc.id === activeId
     const tab = el('div', {
       class: 'tab' + (active ? ' active' : '')
@@ -182,8 +173,10 @@ export function renderTabs(host: HTMLElement, docs: Doc[], activeId: string | nu
     else if (right > scroll.scrollLeft + scroll.clientWidth) scroll.scrollLeft = right - scroll.clientWidth + 8
   }
 
-  const add = el('div', { class: 'tab-add', title: '新建临时文件  ⌘N' })
-  add.append(icon('plus'))
-  add.addEventListener('click', () => actions.newTab())
-  host.append(add)
+  if (opts.showAdd !== false) {
+    const add = el('div', { class: 'tab-add', title: '新建临时文件  ⌘N' })
+    add.append(icon('plus'))
+    add.addEventListener('click', () => actions.newTab())
+    host.append(add)
+  }
 }

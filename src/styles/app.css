@@ -337,6 +337,19 @@ body {
 
 .workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
 
+.tabbar-row {
+  flex: 0 0 auto; display: flex; align-items: stretch;
+  height: var(--tabbar-h); background: var(--panel);
+  border-bottom: .5px solid var(--line);
+}
+.tabbar-row .tabbar { height: 100%; border-bottom: 0; flex: 1 1 auto; min-width: 0; }
+.tabbar-row.split .tabbar { flex: 0 0 var(--split-left, 50%); }
+.tabbar-row .tabbar-right {
+  display: none; flex: 1 1 0; min-width: 0;
+  border-left: .5px solid var(--line);
+}
+.tabbar-row.split .tabbar-right { display: flex; }
+
 .tabbar {
   height: var(--tabbar-h);
   flex: 0 0 auto;

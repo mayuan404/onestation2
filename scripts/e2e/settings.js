@@ -7,6 +7,7 @@
   let pass = 0, fail = 0;
   const check = (n, ok) => { ok ? pass++ : fail++; L((ok ? 'PASS ' : 'FAIL ') + n) }
   try {
+    try { await window.__betternotebook.resetSplit?.() } catch {}
     await sleep(1500);
     q('.sidebar-foot .settings-btn')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await sleep(500);
