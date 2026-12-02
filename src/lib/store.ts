@@ -55,6 +55,10 @@ export interface Settings {
   localCwd?: string
   /** 终端字号（与编辑器字号独立） */
   termFontSize: number
+  /** 界面字号：标签页 / 侧栏 / 状态栏等（默认 12.5） */
+  uiFontSize?: number
+  /** 界面字号是否跟随编辑字号等比缩放 */
+  uiFollowContent?: boolean
   /** 终端字体；留空 = 用内置等宽字体栈 */
   termFontFamily: string
   roots: string[]

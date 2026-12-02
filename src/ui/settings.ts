@@ -5,6 +5,7 @@ import { openSheet, openPalette, toast, prompt, type PaletteItem } from './overl
 import { THEMES, ICON_SETS, applyTheme } from './theme'
 import { ctx } from '../lib/ctx'
 import { TERM_FONTS, applyTerminalFont, applyTerminalTheme } from './terminal'
+import { applyUiType, UI_FS_DEFAULT } from '../lib/uitype'
 
 export function themePalette(): void {
   const items: PaletteItem[] = THEMES.map((t) => ({
@@ -100,9 +101,34 @@ export function openSettings(): void {
       // 两个地方都要更新：编辑器宿主 + 根节点（预览/终端等读同一变量）
       ctx.ui?.editorHost.style.setProperty('--editor-font-size', `${s.fontSize}px`)
       document.documentElement.style.setProperty('--editor-font-size', `${s.fontSize}px`)
+      applyUiType(s)
       S.saveSettings()
     })
     row('编辑字号', '编辑与 Markdown 预览', rangeWrap)
+
+    // ---- 界面字号（标签页 / 侧栏 / 状态栏） ----
+    const uiSize = Number(s.uiFontSize) || UI_FS_DEFAULT
+    const uiRange = el('input', { type: 'range', min: '10', max: '18', step: '0.5', value: String(uiSize) })
+    const uiVal = el('span', { class: 'val' }, `${uiSize}px`)
+    const uiWrap = el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, uiRange, uiVal)
+    uiRange.disabled = !!s.uiFollowContent
+    uiRange.addEventListener('input', () => {
+      s.uiFontSize = Number(uiRange.value)
+      uiVal.textContent = `${s.uiFontSize}px`
+      applyUiType(s)
+      S.saveSettings()
+    })
+    row('界面字号', '标签页、侧栏、状态栏等界面文字', uiWrap)
+
+    const followBox = el('input', { type: 'checkbox' })
+    followBox.checked = !!s.uiFollowContent
+    followBox.addEventListener('change', () => {
+      s.uiFollowContent = followBox.checked
+      uiRange.disabled = followBox.checked
+      applyUiType(s)
+      S.saveSettings()
+    })
+    row('跟随内容字号', `界面字号随编辑字号等比缩放（内容 ${s.fontSize} ↔ 界面 ${Math.round((s.fontSize / 1.2) * 10) / 10}px）`, followBox)
 
     // ---- 终端字号 / 字体（与编辑器独立） ----
     const termSize = Number(s.termFontSize) || 13

@@ -18,7 +18,14 @@ body {
   --sidebar-w: 248px;
   --titlebar-h: 30px;
   --tabbar-h: 34px;
-  --statusbar-h: 24px;
+  --statusbar-h: 23.5px;
+  /* 界面层三档字号 + 派生行高（applyUiType 在运行时按设置覆盖） */
+  --ui-fs: 12.5px;
+  --ui-fs-sm: 11px;
+  --ui-fs-lg: 13px;
+  --row-h: 26px;
+  --tab-h: 28px;
+  --term-head-h: 28px;
   --radius: 8px;
   --mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
   --editor-font-size: 14px;
@@ -233,8 +240,8 @@ body {
 .side-tab {
   display: inline-flex; align-items: center; gap: 5px;
   flex: 0 0 auto; white-space: nowrap;
-  height: 24px; padding: 0 9px; border: 0; border-radius: 5px;
-  background: transparent; color: var(--fg-2); font: inherit; font-size: 12px; font-weight: 500;
+  height: calc(var(--ui-fs) * 1.92); padding: 0 9px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--fg-2); font: inherit; font-size: var(--ui-fs); font-weight: 500;
   letter-spacing: 0; text-transform: none; cursor: default;
 }
 .side-tab:hover { color: var(--fg); }
@@ -266,7 +273,9 @@ body {
 .tree-row {
   display: flex; align-items: center; gap: 5px;
   /* 行高 26px：和 DSH 文件树的呼吸感对齐，行与行之间留出余量 */
-  height: 26px; padding: 0 6px 0 calc(4px + var(--depth, 0) * 14px);
+  height: var(--row-h); padding: 0 6px 0 calc(4px + var(--depth, 0) * 14px);
+  /* 与标签页/分区按钮同一档；内容字号 = 界面字号 × 1.2（可跟随） */
+  font-size: var(--ui-fs);
   border-radius: 5px; color: var(--fg-2); white-space: nowrap;
   cursor: pointer; position: relative;
   /* 缩进引导线：按 --depth 逐级画竖线，只画到当前层级 */
@@ -353,9 +362,9 @@ body {
 
 .tab {
   display: flex; align-items: center; gap: 6px;
-  height: 28px; padding: 0 8px 0 9px; max-width: 260px;
+  height: calc(var(--tabbar-h) - 6px); padding: 0 8px 0 9px; max-width: 260px;
   border-radius: 6px;
-  color: var(--fg-2); font-size: 12.5px;
+  color: var(--fg-2); font-size: var(--ui-fs);
   border: 0;
   position: relative; cursor: default; flex: 0 0 auto;
 }
@@ -379,7 +388,7 @@ body {
 .tab .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 2.2em; max-width: 120px; }
 .tab .tab-kind-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; margin-right: 1px; }
 .tab .tab-sub {
-  font-size: 10.5px; color: var(--fg-3); flex: 0 1 auto; min-width: 0;
+  font-size: var(--ui-fs-sm); color: var(--fg-3); flex: 0 1 auto; min-width: 0;
   max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .tab.active .tab-sub { color: var(--fg-2); }
@@ -446,7 +455,7 @@ body {
   flex: 0 0 auto;
   display: flex; align-items: center; gap: 12px;
   padding: 0 12px;
-  font-size: 11.5px; color: var(--fg-3);
+  font-size: var(--ui-fs-sm); color: var(--fg-3);
   background: var(--panel); border-top: .5px solid var(--line);
   white-space: nowrap;
 }
@@ -555,7 +564,7 @@ body {
   display: flex; align-items: center; gap: 8px; padding: 0 0 10px;
   font-size: 12px; color: var(--fg-2);
 }
-.git-chip { font-size: 11.5px; color: var(--fg-3); }
+.git-chip { font-size: var(--ui-fs-sm); color: var(--fg-3); }
 .git-branch {
   height: 24px; padding: 0 6px; border-radius: 6px; max-width: 220px;
   font-family: var(--mono); font-size: 12px; color: var(--fg);
@@ -1217,12 +1226,12 @@ body.dragging-file, body.dragging-file * { cursor: grabbing !important; }
 /* ---------- 终端状态栏 ---------- */
 .term-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .term-head {
-  display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px;
-  border-bottom: .5px solid var(--line); background: var(--panel); font-size: 12px; color: var(--fg-2);
+  display: flex; align-items: center; gap: 7px; height: var(--term-head-h); padding: 0 10px;
+  border-bottom: .5px solid var(--line); background: var(--panel); font-size: var(--ui-fs); color: var(--fg-2);
 }
 .term-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--fg-3); flex: 0 0 auto; }
-.term-name { font-weight: 500; color: var(--fg); font-size: 12px; }
-.term-meta { font-size: 11px; color: var(--fg-3); font-family: var(--mono); }
+.term-name { font-weight: 500; color: var(--fg); font-size: var(--ui-fs); }
+.term-meta { font-size: var(--ui-fs-sm); color: var(--fg-3); font-family: var(--mono); }
 .term-head .term-name, .term-head .term-meta {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -1322,7 +1331,7 @@ body.dragging-file, body.dragging-file * { cursor: grabbing !important; }
 .qc-content:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 .git-badge {
-  margin-left: auto; font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+  margin-left: auto; font-family: var(--mono); font-size: var(--ui-fs-sm); font-weight: 700;
   padding: 0 4px; border-radius: 3px; background: var(--panel-2); color: var(--fg-3); flex: 0 0 auto;
 }
 .git-badge[data-code="M"] { color: #d18a00; }

@@ -75,6 +75,7 @@ import { mountGitPanel } from './ui/gitpanel'
 import { Sidebar, type Entry } from './ui/sidebar'
 import { renderTabs } from './ui/tabs'
 import { termStates, subscribeTermState } from './ui/terminal'
+import { applyUiType } from './lib/uitype'
 import { THEMES, ICON_SETS, applyTheme } from './ui/theme'
 import { toast, prompt, confirmDialog, contextMenu, openPalette, openSheet, type PaletteItem } from './ui/overlays'
 import { setClipboardWriter } from './lib/textselect'
@@ -361,6 +362,7 @@ function buildShell(): void {
   panes.append(remoteHost)
 
   ui.editorHost.style.setProperty('--editor-font-size', `${S.state.settings.fontSize}px`)
+  applyUiType(S.state.settings)
 
   for (const [mode, ic, label] of [
     ['edit', 'pencil', '编辑'],
@@ -1275,6 +1277,7 @@ function zoom(dir: number): void {
   s.fontSize = dir === 0 ? 13 : Math.min(24, Math.max(9, s.fontSize + dir))
   document.documentElement.style.setProperty('--editor-font-size', `${s.fontSize}px`)
   ui.editorHost.style.setProperty('--editor-font-size', `${s.fontSize}px`)
+  applyUiType(s)
   S.saveSettings()
   toast(`字号 ${s.fontSize}px`, 900)
 }
@@ -2572,6 +2575,13 @@ async function boot(): Promise<void> {
   },
 
   openTerm: (kind: string) => openTerminal({ id: 'local', name: '终端', kind: (kind as any) || 'local' }),
+  // 测试钩子：调界面字号（n=小时数, follow=是否跟随内容）
+  uiType: (n: number, follow = false) => {
+    S.state.settings.uiFontSize = n
+    S.state.settings.uiFollowContent = follow
+    applyUiType(S.state.settings)
+    return JSON.stringify({ ui: getComputedStyle(document.documentElement).getPropertyValue('--ui-fs'), row: getComputedStyle(document.documentElement).getPropertyValue('--row-h') })
+  },
   // 测试钩子：带进度上传（走真实 native 流式上传 + 进度浮层）
   uploadProbe: (target: Record<string, any>, local: string, to: string, name: string) =>
     uploadWithProgress(target, local, to, name),
