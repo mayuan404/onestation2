@@ -32,6 +32,8 @@ export interface Doc {
   truncated?: boolean
   /** 终端会话的副标题（如 root@host），用于同名标签区分 */
   detail?: string
+  /** 分屏分组：右栏的标签（缺省 = 左栏） */
+  group?: 'left' | 'right'
   /** 终端会话的颜色点 */
   color?: string
   /** kind === 'git' 时：这个标签对应哪个仓库 */
@@ -68,6 +70,9 @@ export interface Settings {
   splitFocus?: 'left' | 'right'
   /** 分屏左栏宽度占比（0.25–0.75） */
   splitRatio?: number
+  /** 会话恢复用：分屏两栏的文档路径（id 每次启动都会变） */
+  splitLeftPath?: string
+  splitRightPath?: string
   /** 终端字体；留空 = 用内置等宽字体栈 */
   termFontFamily: string
   roots: string[]

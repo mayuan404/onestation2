@@ -13,11 +13,16 @@ export interface TabActions {
 let lastActive: string | null = null
 
 export function renderTabs(host: HTMLElement, docs: Doc[], activeId: string | null, actions: TabActions,
-                          activity?: Set<string>, states?: Map<string, string>, splitIds?: { left: string | null; right: string | null }): void {
+                          activity?: Set<string>, states?: Map<string, string>, split?: { right: Doc[] }): void {
   clear(host)
   let dragId: string | null = null
   const nameCounts = new Map<string, number>()
-  for (const d of docs) nameCounts.set(d.name, (nameCounts.get(d.name) ?? 0) + 1)
+  const rightDocs = split?.right ?? []
+  const entries: Array<{ doc: Doc; grp: 'left' | 'right' }> = [
+    ...docs.map((d) => ({ doc: d, grp: 'left' as const })),
+    ...rightDocs.map((d) => ({ doc: d, grp: 'right' as const }))
+  ]
+  for (const { doc: d } of entries) nameCounts.set(d.name, (nameCounts.get(d.name) ?? 0) + 1)
   const detailCounts = new Map<string, number>()
   for (const d of docs) {
     if (d.detail) {
@@ -40,12 +45,17 @@ export function renderTabs(host: HTMLElement, docs: Doc[], activeId: string | nu
     }, { passive: false })
   }
 
-  for (const doc of docs) {
+  let lastGrp: 'left' | 'right' | null = null
+  for (const { doc, grp } of entries) {
+    if (grp === 'right' && lastGrp !== 'right') {
+      // 右栏标签组与左栏之间放一条分隔线：一眼能看出它属于右边
+      scroll.append(el('div', { class: 'tab-group-sep' }))
+    }
+    lastGrp = grp
     const active = doc.id === activeId
     const tab = el('div', {
       class: 'tab' + (active ? ' active' : '')
-        + (splitIds && splitIds.right === doc.id ? ' in-split' : '')
-        + (splitIds && splitIds.left === doc.id && activeId !== doc.id ? ' in-split-left' : '')
+        + (grp === 'right' ? ' in-split' : '')
         + (doc.locked ? ' locked' : '')
         + (activity?.has(doc.id) && !active ? ' has-output' : ''),
       title: (doc.path || doc.name)
@@ -161,7 +171,7 @@ export function renderTabs(host: HTMLElement, docs: Doc[], activeId: string | nu
     }
   }
 
-  host.classList.toggle('dense', docs.length >= 9)
+  host.classList.toggle('dense', entries.length >= 9)
   host.append(scroll)
   // 当前标签必须可见：切到右侧的标签时自动滚过去
   const activeEl = scroll.querySelector('.tab.active') as HTMLElement | null

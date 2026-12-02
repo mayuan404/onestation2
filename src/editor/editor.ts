@@ -278,6 +278,8 @@ export interface EditorContextInfo {
 
 export class Editor {
   view: EditorView
+  /** setState 切换文档时会触发 docChanged，这段时间不能当成用户输入 */
+  private syncing = false
   private bigTimer: any = null
   private doc: Doc | null = null
   private langComp = new Compartment()
@@ -373,7 +375,7 @@ export class Editor {
         indentWithTab
       ]),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) {
+        if (u.docChanged && !this.syncing) {
           // 大文件每次都 toString 会很贵：合并成 180ms 一次
           if (u.state.doc.length > 200_000) {
             clearTimeout(this.bigTimer)
@@ -410,6 +412,15 @@ export class Editor {
   }
 
   setDoc(doc: Doc | null): void {
+    this.syncing = true
+    try {
+      this.setDocInner(doc)
+    } finally {
+      this.syncing = false
+    }
+  }
+
+  private setDocInner(doc: Doc | null): void {
     if (this.doc && this.doc.id !== doc?.id) {
       this.states.set(this.doc.id, this.view.state)
       this.scrollMemo.set(this.doc.id, this.view.scrollDOM.scrollTop)

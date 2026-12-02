@@ -299,39 +299,39 @@ function buildShell(): void {
     }
   })
   editor.onChange = (text) => {
-    const doc = S.activeDoc()
+    const doc = paneDoc('left')
     if (!doc || !doc.editable) return
     S.setText(doc, text)
     doc.checked = false
-    scheduleContentUpdate()
-    scheduleCheck()
-    persistDraft()
+    scheduleContentUpdate(doc)
+    scheduleCheck(doc)
+    persistDraft(doc)
   }
   editor.onCursor = (info) => {
     cursor = info
     renderStatus()
-    scheduleBlame(S.activeDoc(), info.line)
+    scheduleBlame(paneDoc('left'), info.line)
   }
   editor.onBlameClick = (info) => { void showCommitInfo(info) }
-  editor.onContextMenu = (info) => showEditorMenu(info)
+  editor.onContextMenu = (info) => showEditorMenu(info, 'left')
   editor.setWrap(S.state.settings.lineWrap)
   editor2 = new Editor(ui.editorHost2)
   editor2.onChange = (text) => {
-    const doc = splitDocOf('right')
+    const doc = paneDoc('right')
     if (!doc || !doc.editable) return
     S.setText(doc, text)
     doc.checked = false
-    scheduleContentUpdate()
-    scheduleCheck()
-    persistDraft()
+    scheduleContentUpdate(doc)
+    scheduleCheck(doc)
+    persistDraft(doc)
   }
   editor2.onCursor = (info) => {
     cursor = info
     renderStatus()
-    scheduleBlame(splitDocOf('right'), info.line)
+    scheduleBlame(paneDoc('right'), info.line)
   }
   editor2.onBlameClick = (info) => { void showCommitInfo(info) }
-  editor2.onContextMenu = (info) => showEditorMenu(info)
+  editor2.onContextMenu = (info) => showEditorMenu(info, 'right')
   editor2.setWrap(S.state.settings.lineWrap)
   ui.editorPane.addEventListener('mousedown', () => focusSplitPane('left'), true)
   ui.splitPane.addEventListener('mousedown', () => focusSplitPane('right'), true)
@@ -563,7 +563,8 @@ function tabSignature(): string {
   return S.state.docs
     .map((d) => `${d.id}|${d.name}|${d.dirty ? 1 : 0}|${d.locked ? 1 : 0}|${d.issues.length}`)
     .join('~') + '#' + (S.state.activeId ?? '')
-    + '#split:' + (S.state.settings.splitEnabled ? String(S.state.settings.splitLeftId) + '|' + String(S.state.settings.splitRightId) : '') + '#act:' + Array.from(tabActivity).sort().join(',')
+    + '#split:' + (S.state.settings.splitEnabled ? S.state.docs.map((d) => (d.group === 'right' ? 'R' : 'L')).join('') : '')
+    + ':' + String(S.state.settings.splitRightId) + '#act:' + Array.from(tabActivity).sort().join(',')
     + '#ts:' + S.state.docs.map((d) => d.kind === 'terminal' ? (termStates.get(d.id) ?? '') : '').join(',')
 }
 
@@ -702,58 +703,78 @@ function renderTabsBar(): void {
   const sig = tabSignature()
   if (sig === tabSig) return
   tabSig = sig
-  renderTabs(ui.tabbar, S.state.docs, S.state.activeId, {
-    select: (id) => { clearTabActivity(id); S.setActive(id) },
+  const s = S.state.settings
+  const leftDocs = s.splitEnabled ? S.state.docs.filter((d) => groupOf(d) === 'left') : S.state.docs
+  const rightDocs = s.splitEnabled ? S.state.docs.filter((d) => groupOf(d) === 'right') : []
+  renderTabs(ui.tabbar, leftDocs, S.state.activeId, {
+    select: (id) => {
+      clearTabActivity(id)
+      const doc = docById(id)
+      if (doc && s.splitEnabled && groupOf(doc) === 'right') {
+        s.splitRightId = id
+        s.splitFocus = 'right'
+      } else {
+        s.splitLeftId = id
+        s.splitFocus = 'left'
+      }
+      S.setActive(id)
+    },
     close: (id) => closeTab(id),
     newTab: () => newUntitled(),
     closeMenu: (id, ev) => tabMenu(id, ev),
     move: (id, beforeId) => S.moveDoc(id, beforeId)
-  }, tabActivity, termStates, {
-    left: S.state.settings.splitEnabled ? (S.state.settings.splitLeftId ?? null) : null,
-    right: S.state.settings.splitEnabled ? (S.state.settings.splitRightId ?? null) : null
-  })
+  }, tabActivity, termStates, s.splitEnabled && rightDocs.length ? { right: rightDocs } : undefined)
 }
 
-/* ---------------- 左右分屏 ---------------- */
+/* ---------------- 左右分屏（两个标签组） ---------------- */
+
+let leftPaneDocId = ''
+let rightPaneDocId = ''
+
+function paneDoc(side: 'left' | 'right'): Doc | null {
+  if (!S.state.settings.splitEnabled) return side === 'left' ? S.activeDoc() : null
+  return docById(side === 'left' ? leftPaneDocId : rightPaneDocId)
+}
 
 function docById(id: string | null | undefined): Doc | null {
   if (!id) return null
   return S.state.docs.find((d) => d.id === id) ?? null
 }
 
-/** 某一栏当前应有的文档（分屏未开启时返回 null） */
-function splitDocOf(side: 'left' | 'right'): Doc | null {
-  const s = S.state.settings
-  if (!s.splitEnabled) return null
-  return docById(side === 'left' ? s.splitLeftId : s.splitRightId)
+function groupOf(doc: Doc): 'left' | 'right' {
+  return S.state.settings.splitEnabled && doc.group === 'right' ? 'right' : 'left'
 }
 
-/** 校验两栏是否都能用；必要时把 active 归到聚焦栏，缺的一个从其它文本标签里补 */
-function activeSplit(): { left: Doc; right: Doc } | null {
+function splitGroupDocs(side: 'left' | 'right'): Doc[] {
+  if (!S.state.settings.splitEnabled) return side === 'left' ? S.state.docs.slice() : []
+  return S.state.docs.filter((d) => groupOf(d) === side)
+}
+
+/** 分屏右栏当前显示哪个文档（保持各自组内的 active，不跟着左栏变） */
+function splitRightDoc(): Doc | null {
   const s = S.state.settings
   if (!s.splitEnabled) return null
-  let left = docById(s.splitLeftId)
-  let right = docById(s.splitRightId)
+  const group = splitGroupDocs('right')
+  const active = docById(s.splitRightId)
+  if (active && groupOf(active) === 'right') return active
+  return group[0] ?? null
+}
+
+/** 分屏左栏当前显示哪个文档 */
+function splitLeftDoc(): Doc | null {
+  const s = S.state.settings
   const active = S.activeDoc()
-  const usable = (d: Doc | null): d is Doc => !!d && d.editable && d.kind !== 'git' && d.kind !== 'terminal' && d.kind !== 'sftp' && d.kind !== 'browser' && d.kind !== 'cosmos'
-  if (active && usable(active) && active.id !== left?.id && active.id !== right?.id) {
-    if (s.splitFocus === 'right') right = active
-    else left = active
-  }
-  const pool = S.state.docs.filter(usable)
-  if (!usable(left)) left = pool.find((d) => d.id !== right?.id) ?? null
-  if (!usable(right)) right = pool.find((d) => d.id !== left?.id) ?? null
-  if (!usable(left) || !usable(right) || left.id === right.id) return null
-  s.splitLeftId = left.id
-  s.splitRightId = right.id
-  return { left, right }
+  if (active && groupOf(active) === 'left') return active
+  const remembered = docById(s.splitLeftId)
+  if (remembered && S.state.docs.includes(remembered) && groupOf(remembered) === 'left') return remembered
+  return splitGroupDocs('left')[0] ?? null
 }
 
 function focusSplitPane(side: 'left' | 'right'): void {
   const s = S.state.settings
   if (!s.splitEnabled || s.splitFocus === side) return
   s.splitFocus = side
-  const doc = side === 'left' ? docById(s.splitLeftId) : docById(s.splitRightId)
+  const doc = side === 'left' ? splitLeftDoc() : splitRightDoc()
   if (doc && S.state.activeId !== doc.id) S.setActive(doc.id)
   else { S.saveSettings(); renderTabsBar() }
 }
@@ -763,33 +784,39 @@ function applySplitRatio(): void {
   ui.panes.style.setProperty('--split-left', `${Math.round(r * 100)}%`)
 }
 
-function enableSplit(rightId: string): void {
+function enableSplit(id: string): void {
   const s = S.state.settings
-  const right = docById(rightId)
-  const active = S.activeDoc()
-  if (!right || !right.editable) { toast('只有文本文件可以分屏'); return }
-  // 右栏 = 右键的那个标签；左栏优先用当前激活文档，如果就是它自己，换一个最近的文本标签
-  let left = active && active.editable && active.id !== right.id ? active : docById(s.splitLeftId)
-  if (!left || !left.editable || left.id === right.id) {
-    left = S.state.docs.find((d) => d.editable && d.id !== right.id) ?? null
+  const doc = docById(id)
+  if (!doc) return
+  if (!doc.editable) { toast('只有文本文件可以分屏'); return }
+  if (!s.splitEnabled) {
+    const leftDocs = S.state.docs.filter((d) => d.editable && d.id !== id && groupOf(d) === 'left')
+    if (!leftDocs.length) { toast('先把要留在左侧的标签准备好，再分屏'); return }
+    s.splitEnabled = true
+    // 左栏优先放“点这个标签之前”在看的那份；没有就取列表里第一个
+    const prev = docById(prevActiveId)
+    const active = S.activeDoc()
+    s.splitLeftId = prev && prev.id !== id && prev.editable ? prev.id
+      : (active && active.id !== id && active.editable ? active.id : leftDocs[0].id)
   }
-  if (!left || !left.editable || left.id === right.id) {
-    toast('先打开另一个文本文件，再把它分到右侧')
-    return
-  }
-  s.splitEnabled = true
-  s.splitLeftId = left.id
-  s.splitRightId = right.id
+  doc.group = 'right'
+  s.splitRightId = doc.id
   s.splitFocus = 'right'
   S.saveSettings()
   applySplitRatio()
-  S.setActive(right.id)
-  toast('已开启分屏（⌘\\ 关闭）', 1600)
+  S.setActive(doc.id)
+  toast('已分屏到右侧（⌘\\ 关闭）', 1600)
 }
 
 function disableSplit(): void {
   const s = S.state.settings
+  for (const d of S.state.docs) if (d.group === 'right') d.group = 'left'
   s.splitEnabled = false
+  s.splitLeftId = null
+  s.splitRightId = null
+  s.splitFocus = 'left'
+  leftPaneDocId = ''
+  rightPaneDocId = ''
   S.saveSettings()
   ui.splitPane.style.display = 'none'
   ui.splitDivider.style.display = 'none'
@@ -802,9 +829,7 @@ function toggleSplitForActive(): void {
   if (s.splitEnabled) { disableSplit(); return }
   const active = S.activeDoc()
   if (!active || !active.editable) { toast('只有文本文件可以分屏'); return }
-  const other = S.state.docs.find((d) => d.id !== active.id && d.editable)
-  if (!other) { toast('再打开一个文件才能分屏'); return }
-  enableSplit(other.id)
+  enableSplit(active.id)
 }
 
 function wireSplitDivider(el: HTMLElement): void {
@@ -828,34 +853,34 @@ function wireSplitDivider(el: HTMLElement): void {
 
 /** 渲染分屏；返回 true 表示当前处于分屏模式 */
 function renderSplitMode(): boolean {
-  const pair = activeSplit()
   const s = S.state.settings
-  if (!pair) {
+  const left = splitLeftDoc()
+  const right = splitRightDoc()
+  if (!s.splitEnabled || !left || !right || left.id === right.id || !left.editable || !right.editable) {
     ui.splitPane.style.display = 'none'
     ui.splitDivider.style.display = 'none'
     ui.panes.classList.remove('split')
     return false
   }
+  s.splitLeftId = left.id
+  s.splitRightId = right.id
   ui.panes.classList.add('split')
   applySplitRatio()
   ui.splitDivider.style.display = 'block'
   ui.splitPane.style.display = 'flex'
+  leftPaneDocId = left.id
+  rightPaneDocId = right.id
+  editor?.setDoc(left)
+  editor2?.setDoc(right)
+  ui.editorHost2.style.display = ''
   ui.splitHint.style.display = 'none'
-  // 左栏沿用主编辑器，但内容必须是左栏自己的文档（activeId 可能指向右栏）
-  editor?.setDoc(pair.left)
-  // 右栏
-  const showRightEditor = !!pair.right && pair.right.editable
-  editor2?.setDoc(showRightEditor ? pair.right : null)
-  ui.editorHost2.style.display = showRightEditor ? '' : 'none'
-  ui.splitHint.style.display = showRightEditor ? 'none' : 'flex'
-  // 左栏：沿用主编辑器
   ui.emptyHost.classList.add('hidden')
   ui.lockHost.style.display = 'none'
   ui.editorPane.classList.remove('hidden')
   ui.previewPane.classList.add('hidden')
   if (termHost) termHost.style.display = 'none'
   if (remoteHost) remoteHost.style.display = 'none'
-  ui.gitHost && (ui.gitHost.style.display = 'none')
+  if (ui.gitHost) ui.gitHost.style.display = 'none'
   browser?.hide()
   ui.viewSwitch.style.display = ''
   updateTreeActive()
@@ -865,8 +890,8 @@ function renderSplitMode(): boolean {
 }
 
 /** 编辑器里的右键菜单：替代 macOS 的系统菜单（原生菜单会被我们 preventDefault 掉） */
-function showEditorMenu(info: EditorContextInfo): void {
-  const doc = S.activeDoc()
+function showEditorMenu(info: EditorContextInfo, side: 'left' | 'right' = 'left'): void {
+  const doc = paneDoc(side) ?? S.activeDoc()
   const items: any[] = []
   const line = info.line
   if (doc?.path) {
@@ -915,12 +940,15 @@ function showEditorMenu(info: EditorContextInfo): void {
 
 async function closeTab(id: string): Promise<void> {
   const s = S.state.settings
-  const wasSplit = s.splitEnabled && (s.splitLeftId === id || s.splitRightId === id)
+  const wasSplit = s.splitEnabled
   const ok = await S.closeDoc(id)
   if (wasSplit) {
-    if (s.splitLeftId === id) s.splitLeftId = null
-    if (s.splitRightId === id) s.splitRightId = null
-    if (!s.splitLeftId || !s.splitRightId) s.splitEnabled = false
+    const right = splitGroupDocs('right')
+    const left = splitGroupDocs('left')
+    if (!right.length) { disableSplit(); return }
+    if (!left.length) { const first = right[0]; first.group = 'left'; s.splitLeftId = first.id }
+    if (!docById(s.splitRightId)) s.splitRightId = right[0].id
+    if (!docById(s.splitLeftId)) s.splitLeftId = splitGroupDocs('left')[0]?.id ?? null
     S.saveSettings()
   }
   if (!ok) toast('标签页已锁定，右键解锁后再关闭')
@@ -1167,12 +1195,20 @@ function tabMenu(id: string, ev: MouseEvent): void {
     ...dup,
     ...(dup.length ? [{ sep: true }] : []),
     ...(doc.editable
-      ? [{
-          label: S.state.settings.splitEnabled ? '关闭分屏' : '在右侧打开（分屏）',
-          icon: 'split',
-          sub: '⌘\\',
-          onClick: () => { S.state.settings.splitEnabled ? disableSplit() : enableSplit(id) }
-        }, { sep: true }]
+      ? [
+          ...(groupOf(doc) === 'right'
+            ? [
+                { label: '关闭分屏', icon: 'split', sub: '⌘\\', onClick: () => disableSplit() },
+                { label: '移到左栏', icon: 'arrow-left', onClick: () => {
+                    doc.group = 'left'
+                    S.state.settings.splitRightId = splitGroupDocs('right')[0]?.id ?? null
+                    S.saveSettings()
+                    S.setActive(doc.id)
+                  } }
+              ]
+            : [{ label: S.state.settings.splitEnabled ? '在右侧打开' : '在右侧打开（分屏）', icon: 'split', sub: '⌘\\', onClick: () => enableSplit(id) }]),
+          { sep: true }
+        ]
       : []),
     { label: '关闭', icon: 'close', sub: '⌘W', onClick: () => closeTab(id) },
     { label: '关闭其他', onClick: () => closeOthers(id) },
@@ -1201,18 +1237,17 @@ function closeRight(id: string): void {
   for (const v of victims) S.closeDoc(v)
 }
 
-const persistDraft = debounce(() => {
-  const d0 = S.activeDoc()
-  if (d0 && d0.text.length > 300_000) return   // 大文件不写草稿，避免重复整份落盘
-  const d = S.activeDoc()
+const persistDraft = debounce((explicit?: Doc) => {
+  const d = explicit ?? S.activeDoc()
+  if (d && d.text.length > 300_000) return   // 大文件不写草稿，避免重复整份落盘
   if (!d || !d.editable || !d.dirty || !d.path) return
   invoke('drafts.put', { path: d.path, name: d.name, text: d.text }).catch(() => {})
 }, 1500)
 
 let bigSaveTimer: any = null
 
-const scheduleContentUpdate = debounce(() => {
-  const doc = S.activeDoc()
+const scheduleContentUpdate = debounce((explicit?: Doc) => {
+  const doc = explicit ?? S.activeDoc()
   if (!doc) return
   if (S.state.settings.autoSave) {
     if (doc.path.startsWith('ssh://')) remoteSaveQueue(doc)
@@ -1226,8 +1261,8 @@ const scheduleContentUpdate = debounce(() => {
   renderStatus()
 }, 280)
 
-const scheduleCheck = debounce(() => {
-  const doc = S.activeDoc()
+const scheduleCheck = debounce((explicit?: Doc) => {
+  const doc = explicit ?? S.activeDoc()
   if (doc) runCheck(doc)
 }, 1200)
 
@@ -2436,9 +2471,16 @@ window.addEventListener('unhandledrejection', (ev: any) => {
   invoke('app.log', { line: `JSREJECT ${String(r?.stack ?? r).slice(0, 400)}` }).catch(() => {})
 })
 
+let prevActiveId: string | null = null
+let lastActiveSeen: string | null = null
+
 const saveSession = debounce(() => {
   const paths = S.state.docs.filter((d) => d.path).map((d) => d.path).slice(0, 12)
   S.state.settings.openDocs = paths
+  const left = splitLeftDoc()
+  const right = splitRightDoc()
+  S.state.settings.splitLeftPath = left?.path ?? ''
+  S.state.settings.splitRightPath = right?.path ?? ''
   S.state.settings.activePath = S.activeDoc()?.path ?? ''
   S.saveSettings()
 }, 800)
@@ -2554,6 +2596,10 @@ async function boot(): Promise<void> {
   })
 
   S.subscribe((kind) => {
+    if (kind === 'active') {
+      if (lastActiveSeen && lastActiveSeen !== S.state.activeId) prevActiveId = lastActiveSeen
+      lastActiveSeen = S.state.activeId
+    }
     if (kind === 'active' || kind === 'docs') saveSession()
     // 注意：这里以前每次 active 变化都 refreshRemoteTree()，而「点任意文件/切标签」都会触发 active —
     // 于是点一下文件就要把远程树整个重建一遍：先清空再逐个 ssh 列目录，
@@ -2806,6 +2852,28 @@ async function boot(): Promise<void> {
         if ((st.size ?? 0) > 2_000_000) continue
         await openFile(p)
       } catch {}
+    }
+    // 恢复分屏：按路径找回左右两栏的文档（id 每次启动都不同）
+    {
+      const st = S.state.settings
+      if (st.splitEnabled) {
+        const leftPath = st.splitLeftPath ?? ''
+        const rightPath = st.splitRightPath ?? ''
+        const left = S.state.docs.find((d) => d.path === leftPath && d.editable)
+        const right = S.state.docs.find((d) => d.path === rightPath && d.editable)
+        if (left && right && left.id !== right.id) {
+          for (const d of S.state.docs) d.group = 'left'
+          right.group = 'right'
+          st.splitLeftId = left.id
+          st.splitRightId = right.id
+          st.splitFocus = 'left'
+        } else {
+          st.splitEnabled = false
+          st.splitLeftId = null
+          st.splitRightId = null
+        }
+        S.saveSettings()
+      }
     }
     const activePath = S.state.settings.activePath
     const target = activePath ? S.state.docs.find((d) => d.path === activePath) : null
