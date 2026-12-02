@@ -848,9 +848,21 @@ function syncActive(): void {
   }
   if (!ui.tabbar.dataset.wired) {
     ui.tabbar.dataset.wired = '1'
-    // 双击才建新文件：以前是单击，点视图切换按钮时手一歪落在标签栏空白处就会多出一个 tab
+    // 双击标签栏空白处才建新文件。以前是单击，点视图切换按钮时手一歪落在空白处就会多出一个 tab。
+    // 注意：标签现在装在 .tab-scroll 里（712c3f8 为了溢出可滚），空白区的 target 是它而不是 .tabbar，
+    // 所以判定要同时接受这两者；标签本身、＋ 按钮、以及任何其它元素都不算（热区严格限制在标签栏）。
+    const isBlankTabbar = (node: EventTarget | null): boolean => {
+      const el = node as HTMLElement | null
+      if (!el || !el.closest) return false
+      // 必须真的在标签栏里（防止冒泡自编辑器/预览的极端情况）
+      if (!ui.tabbar.contains(el)) return false
+      // 标签、关闭按钮、＋ 按钮上双击一律不建
+      if (el.closest('.tab, .tab-add')) return false
+      // 空白区 = 标签栏本身 / 内层滚动容器 / 空态提示
+      return el === ui.tabbar || !!el.closest('.tab-scroll, .tab-hint')
+    }
     ui.tabbar.addEventListener('dblclick', (ev: MouseEvent) => {
-      if (ev.target !== ui.tabbar) return
+      if (!isBlankTabbar(ev.target)) return
       newUntitled()
     })
   }

@@ -1,5 +1,37 @@
 # 更新记录
 
+## 1.0.26
+
+### 修复：双击标签栏空白处不新建临时文件
+
+不是需求变更，`712c3f8`（标签溢出时右边够不着）引入 `.tab-scroll` 包裹层时把它弄坏的。
+
+- 旧判断：`if (ev.target !== ui.tabbar) return`
+- 新结构里空白区属于 `.tab-scroll`（`flex: 1` 占满），`target` 永远不等于 `.tabbar`
+- 于是双击什么都不发生，空态提示「双击空白处新建临时文件」也就成了空话
+
+改法（热区严格限制在标签栏内）：
+
+```ts
+const isBlankTabbar = (node) => {
+  const el = node as HTMLElement | null
+  if (!el || !el.closest) return false
+  if (!ui.tabbar.contains(el)) return false          // 必须在标签栏里
+  if (el.closest('.tab, .tab-add')) return false      // 标签 / ＋ 按钮不算
+  return el === ui.tabbar || !!el.closest('.tab-scroll, .tab-hint')
+}
+```
+
+实测：
+
+| 双击位置 | 结果 |
+|---|---|
+| 标签栏空白（`.tab-scroll`） | 新建（3→4、4→5）✅ |
+| 已有标签上 | 不新建 ✅ |
+| ＋ 按钮上 | 不新建 ✅ |
+| 编辑器正文里 | 不新建 ✅ |
+
+
 ## 1.0.25
 
 ### 本地工作台也有 Git 了
