@@ -11,7 +11,7 @@ import { readBlame, repoRootOf, commitStat, gitRun, shq } from './lib/git'
 import type { BlameInfo } from './editor/editor'
 import { errorPanel } from './ui/overlays'
 import type { Doc } from './lib/store'
-import { Editor } from './editor/editor'
+import { Editor, type EditorContextInfo } from './editor/editor'
 import { renderPreview, renderEmpty, memoPreviewScroll, resetPreviewDoc, restorePreviewScroll } from './preview/preview'
 import { initScrollSync } from './preview/scroll-sync'
 import { AIPanel } from './ui/ai'
@@ -308,6 +308,7 @@ function buildShell(): void {
     scheduleBlame(S.activeDoc(), info.line)
   }
   editor.onBlameClick = (info) => { void showCommitInfo(info) }
+  editor.onContextMenu = (info) => showEditorMenu(info)
   editor.setWrap(S.state.settings.lineWrap)
   aiPanel = new AIPanel({
     getDoc: () => S.activeDoc(),
@@ -681,6 +682,55 @@ function renderTabsBar(): void {
     closeMenu: (id, ev) => tabMenu(id, ev),
     move: (id, beforeId) => S.moveDoc(id, beforeId)
   }, tabActivity, termStates)
+}
+
+/** 编辑器里的右键菜单：替代 macOS 的系统菜单（原生菜单会被我们 preventDefault 掉） */
+function showEditorMenu(info: EditorContextInfo): void {
+  const doc = S.activeDoc()
+  const items: any[] = []
+  const line = info.line
+  if (doc?.path) {
+    const { absolute, relative } = pathVariants(doc.path, S.state.roots, S.state.remoteRoots ?? [])
+    items.push({ header: true, label: `${basename(doc.path)} · 第 ${line} 行` })
+    // 和 VS Code / JetBrains 的「复制路径 + 行号」一致：主项是最常用的相对路径
+    items.push({
+      label: '复制位置（路径:行号）', icon: 'copy', sub: `${relative}:${line}`,
+      onClick: () => copyText(`${absolute}:${line}`, `已复制 ${relative}:${line}`)
+    })
+    items.push({
+      label: '复制绝对路径与行号', icon: 'file',
+      onClick: () => copyText(`${absolute}:${line}`, '已复制绝对路径')
+    })
+    items.push({ label: '复制文件名与行号', icon: 'file', onClick: () => copyText(`${basename(doc.path)}:${line}`, '已复制文件名') })
+    items.push({ sep: true })
+  } else {
+    items.push({ header: true, label: `临时文件 · 第 ${line} 行` })
+  }
+  items.push({ label: '复制此行内容', icon: 'file', onClick: () => copyText(info.lineText, '已复制本行') })
+  items.push({
+    label: '复制选中内容', icon: 'copy', disabled: !info.hasSelection,
+    onClick: () => copyText(editor.selectionText(), '已复制选中内容')
+  })
+  items.push({ sep: true })
+  items.push({
+    label: '剪切', icon: 'cut', disabled: !info.hasSelection,
+    onClick: () => { const t = editor.cutSelection(); if (t) copyText(t, '已剪切') }
+  })
+  items.push({
+    label: '复制', icon: 'copy', disabled: !info.hasSelection,
+    onClick: () => copyText(editor.selectionText(), '已复制')
+  })
+  items.push({
+    label: '粘贴', icon: 'paste',
+    onClick: () => {
+      invoke<string>('ui.paste').then((t) => { if (t) editor.replaceSelection(t) }).catch(() => {})
+    }
+  })
+  if (doc?.path && !doc.path.startsWith('ssh://')) {
+    items.push({ sep: true })
+    items.push({ label: '在 Finder 中显示', icon: 'external', onClick: () => invoke('ui.reveal', { path: doc!.path }) })
+  }
+  contextMenu(info.x, info.y, items)
 }
 
 async function closeTab(id: string): Promise<void> {

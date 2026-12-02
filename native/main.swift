@@ -1176,6 +1176,11 @@ final class API {
                 (NSApp.keyWindow ?? NSApp.mainWindow)?.styleMask.contains(.fullScreen) ?? false
             }
 
+        case "ui.paste":
+            // 自定义右键菜单里的「粘贴」：WKWebView 的 execCommand('paste') 默认被禁，
+            // 所以由原生读剪贴板，再交给编辑器插入。
+            return NSPasteboard.general.string(forType: .string) ?? ""
+
         case "ui.copy":
             let text = params["text"] as? String ?? ""
             DispatchQueue.main.async {

@@ -160,6 +160,8 @@ export interface MenuItem {
   danger?: boolean
   sep?: boolean
   sub?: string
+  /** 置灰不可点（例如没有选中内容时的「复制选中内容」） */
+  disabled?: boolean
   onClick?: () => void
 }
 
@@ -176,12 +178,12 @@ export function contextMenu(x: number, y: number, items: MenuItem[]): void {
   for (const item of items) {
     if (item.sep) { menu.append(el('div', { class: 'sep' })); continue }
     if (item.header) { menu.append(el('div', { class: 'ctx-sec' }, item.label ?? '')); continue }
-    const row = el('div', { class: 'mi' + (item.danger ? ' danger' : '') })
+    const row = el('div', { class: 'mi' + (item.danger ? ' danger' : '') + (item.disabled ? ' disabled' : '') })
     const slot = el('div', { class: 'mi-ic' })
     if (item.icon) slot.append(icon(item.icon))
     row.append(slot, el('span', { class: 'mi-label' }, item.label ?? ''))
     if (item.sub) row.append(el('span', { class: 'sub' }, item.sub))
-    row.addEventListener('click', () => { closeContextMenu(); item.onClick?.() })
+    if (!item.disabled) row.addEventListener('click', () => { closeContextMenu(); item.onClick?.() })
     menu.append(row)
   }
   document.body.append(menu)

@@ -261,6 +261,21 @@ function langLoader(ext: string): LangLoader | null {
   }
 }
 
+export interface EditorContextInfo {
+  /** 视口坐标，菜单就弹在这里 */
+  x: number
+  y: number
+  /** 右键落点所在行（1 基） */
+  line: number
+  /** 右键落点所在列（1 基） */
+  col: number
+  /** 该行完整文本 */
+  lineText: string
+  /** 当前选区文本（没有选区时为空串） */
+  selected: string
+  hasSelection: boolean
+}
+
 export class Editor {
   view: EditorView
   private bigTimer: any = null
@@ -279,6 +294,8 @@ export class Editor {
   onCursor: (info: { line: number; col: number; selChars: number; selLines: number; lines: number }) => void = () => {}
   /** 点击行尾 blame 标注（参数是提交 hash） */
   onBlameClick: (info: BlameInfo) => void = () => {}
+  /** 右键：交回给主程序弹自定义菜单（原生菜单在那里被拦掉了） */
+  onContextMenu: (info: EditorContextInfo) => void = () => {}
 
   constructor(host: HTMLElement) {
     this.view = new EditorView({
@@ -316,6 +333,25 @@ export class Editor {
       this.wrapComp.of([]),
       blameField,
       EditorView.domEventHandlers({
+        contextmenu: (ev, view) => {
+          const hit = view.posAtCoords({ x: ev.clientX, y: ev.clientY })
+          const pos = hit ?? view.state.selection.main.head
+          const line = view.state.doc.lineAt(Math.min(pos, view.state.doc.length))
+          const sel = view.state.selection.main
+          const selected = sel.empty ? '' : view.state.sliceDoc(sel.from, sel.to)
+          ev.preventDefault()
+          ev.stopPropagation()
+          this.onContextMenu({
+            x: ev.clientX,
+            y: ev.clientY,
+            line: line.number,
+            col: Math.min(pos, line.to) - line.from + 1,
+            lineText: line.text,
+            selected,
+            hasSelection: !sel.empty
+          })
+          return true
+        },
         mousedown: (ev) => {
           const t = (ev.target as HTMLElement | null)?.closest?.('.cm-blame') as HTMLElement | null
           if (!t) return false
@@ -479,6 +515,14 @@ export class Editor {
   selectionText(): string {
     const s = this.view.state.selection.main
     return s.from === s.to ? '' : this.view.state.sliceDoc(s.from, s.to)
+  }
+
+  /** 剪切：返回被剪掉的文本并删除选区 */
+  cutSelection(): string {
+    const text = this.selectionText()
+    if (!text) return ''
+    this.replaceSelection('')
+    return text
   }
 
   replaceSelection(text: string): void {

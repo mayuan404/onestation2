@@ -1,5 +1,31 @@
 # 更新记录
 
+## 1.0.27
+
+### 编辑器右键菜单：复制「路径:行号」
+
+之前在编辑器里右键弹出的是 macOS 系统菜单（Look Up / Translate / Cut / Copy…），原因是：
+
+- WKWebView 默认对自己的内容显示原生菜单
+- 全局 `contextmenu` 处理器又对 `.cm-editor` 直接 `return`（当时是为了保留系统的复制/粘贴）
+
+现在改成自己的菜单：
+
+- **复制位置（路径:行号）** —— 菜单上直接显示将要复制的内容（如 `configs/rules/x.yaml:295`），
+  与 VS Code / JetBrains 的「Copy Path and Line Number」一致
+- 复制绝对路径与行号、复制文件名与行号
+- 复制此行内容、复制选中内容（无选区时置灰）
+- 剪切 / 复制 / 粘贴 —— 粘贴走原生 `ui.paste` 读剪贴板再插入
+  （WKWebView 里 `execCommand('paste')` 默认被禁）
+- 在 Finder 中显示（仅本地文件）
+
+行为细节：
+
+- 菜单弹出的行由右键落点决定，**不移动光标、不改选区**
+- `.cm-editor` 的 `contextmenu` 里 `preventDefault()` + `stopPropagation()`，系统菜单不再出现
+- 其它区域（输入框、预览）仍保持原生菜单，行为不变
+
+
 ## 1.0.26
 
 ### 修复：双击标签栏空白处不新建临时文件
