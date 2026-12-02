@@ -82,6 +82,7 @@ import { setClipboardWriter } from './lib/textselect'
 
 const ui: Record<string, any> = {}
 let editor: Editor
+let editor2: Editor | null = null
 let sidebar: Sidebar
 let fileIndex: { path: string; name: string; ext: string }[] = []
 let editorDocId: string | null = null
@@ -269,7 +270,11 @@ function buildShell(): void {
   ui.cosmosHost = el('div', { class: 'cosmos-host' })
   ui.gitHost = el('div', { class: 'pane git-pane', style: { display: 'none' } })
 
-  const panes = el('div', { class: 'panes' }, ui.emptyHost, ui.editorPane, ui.previewPane, ui.lockHost, ui.cosmosHost, ui.gitHost)
+  ui.editorHost2 = el('div', { class: 'editor-host' })
+  ui.splitHint = el('div', { class: 'split-hint' }, '分屏：在标签上右键「在右侧打开」')
+  ui.splitPane = el('div', { class: 'pane split-pane', style: { display: 'none' } }, ui.editorHost2, ui.splitHint)
+  ui.splitDivider = el('div', { class: 'split-divider', style: { display: 'none' } })
+  const panes = el('div', { class: 'panes' }, ui.emptyHost, ui.editorPane, ui.previewPane, ui.splitDivider, ui.splitPane, ui.lockHost, ui.cosmosHost, ui.gitHost)
   ui.panes = panes
   ui.statusbar = el('footer', { class: 'statusbar' })
   const workspace = el('section', { class: 'workspace' }, ui.tabbar, panes, ui.statusbar)
@@ -310,6 +315,27 @@ function buildShell(): void {
   editor.onBlameClick = (info) => { void showCommitInfo(info) }
   editor.onContextMenu = (info) => showEditorMenu(info)
   editor.setWrap(S.state.settings.lineWrap)
+  editor2 = new Editor(ui.editorHost2)
+  editor2.onChange = (text) => {
+    const doc = splitDocOf('right')
+    if (!doc || !doc.editable) return
+    S.setText(doc, text)
+    doc.checked = false
+    scheduleContentUpdate()
+    scheduleCheck()
+    persistDraft()
+  }
+  editor2.onCursor = (info) => {
+    cursor = info
+    renderStatus()
+    scheduleBlame(splitDocOf('right'), info.line)
+  }
+  editor2.onBlameClick = (info) => { void showCommitInfo(info) }
+  editor2.onContextMenu = (info) => showEditorMenu(info)
+  editor2.setWrap(S.state.settings.lineWrap)
+  ui.editorPane.addEventListener('mousedown', () => focusSplitPane('left'), true)
+  ui.splitPane.addEventListener('mousedown', () => focusSplitPane('right'), true)
+  wireSplitDivider(ui.splitDivider)
   aiPanel = new AIPanel({
     getDoc: () => S.activeDoc(),
     getContextText: docContextText,
@@ -536,7 +562,8 @@ let tabSig = ''
 function tabSignature(): string {
   return S.state.docs
     .map((d) => `${d.id}|${d.name}|${d.dirty ? 1 : 0}|${d.locked ? 1 : 0}|${d.issues.length}`)
-    .join('~') + '#' + (S.state.activeId ?? '') + '#act:' + Array.from(tabActivity).sort().join(',')
+    .join('~') + '#' + (S.state.activeId ?? '')
+    + '#split:' + (S.state.settings.splitEnabled ? String(S.state.settings.splitLeftId) + '|' + String(S.state.settings.splitRightId) : '') + '#act:' + Array.from(tabActivity).sort().join(',')
     + '#ts:' + S.state.docs.map((d) => d.kind === 'terminal' ? (termStates.get(d.id) ?? '') : '').join(',')
 }
 
@@ -681,7 +708,160 @@ function renderTabsBar(): void {
     newTab: () => newUntitled(),
     closeMenu: (id, ev) => tabMenu(id, ev),
     move: (id, beforeId) => S.moveDoc(id, beforeId)
-  }, tabActivity, termStates)
+  }, tabActivity, termStates, {
+    left: S.state.settings.splitEnabled ? (S.state.settings.splitLeftId ?? null) : null,
+    right: S.state.settings.splitEnabled ? (S.state.settings.splitRightId ?? null) : null
+  })
+}
+
+/* ---------------- 左右分屏 ---------------- */
+
+function docById(id: string | null | undefined): Doc | null {
+  if (!id) return null
+  return S.state.docs.find((d) => d.id === id) ?? null
+}
+
+/** 某一栏当前应有的文档（分屏未开启时返回 null） */
+function splitDocOf(side: 'left' | 'right'): Doc | null {
+  const s = S.state.settings
+  if (!s.splitEnabled) return null
+  return docById(side === 'left' ? s.splitLeftId : s.splitRightId)
+}
+
+/** 校验两栏是否都能用；必要时把 active 归到聚焦栏，缺的一个从其它文本标签里补 */
+function activeSplit(): { left: Doc; right: Doc } | null {
+  const s = S.state.settings
+  if (!s.splitEnabled) return null
+  let left = docById(s.splitLeftId)
+  let right = docById(s.splitRightId)
+  const active = S.activeDoc()
+  const usable = (d: Doc | null): d is Doc => !!d && d.editable && d.kind !== 'git' && d.kind !== 'terminal' && d.kind !== 'sftp' && d.kind !== 'browser' && d.kind !== 'cosmos'
+  if (active && usable(active) && active.id !== left?.id && active.id !== right?.id) {
+    if (s.splitFocus === 'right') right = active
+    else left = active
+  }
+  const pool = S.state.docs.filter(usable)
+  if (!usable(left)) left = pool.find((d) => d.id !== right?.id) ?? null
+  if (!usable(right)) right = pool.find((d) => d.id !== left?.id) ?? null
+  if (!usable(left) || !usable(right) || left.id === right.id) return null
+  s.splitLeftId = left.id
+  s.splitRightId = right.id
+  return { left, right }
+}
+
+function focusSplitPane(side: 'left' | 'right'): void {
+  const s = S.state.settings
+  if (!s.splitEnabled || s.splitFocus === side) return
+  s.splitFocus = side
+  const doc = side === 'left' ? docById(s.splitLeftId) : docById(s.splitRightId)
+  if (doc && S.state.activeId !== doc.id) S.setActive(doc.id)
+  else { S.saveSettings(); renderTabsBar() }
+}
+
+function applySplitRatio(): void {
+  const r = Math.min(0.75, Math.max(0.25, Number(S.state.settings.splitRatio) || 0.5))
+  ui.panes.style.setProperty('--split-left', `${Math.round(r * 100)}%`)
+}
+
+function enableSplit(rightId: string): void {
+  const s = S.state.settings
+  const right = docById(rightId)
+  const active = S.activeDoc()
+  if (!right || !right.editable) { toast('只有文本文件可以分屏'); return }
+  // 右栏 = 右键的那个标签；左栏优先用当前激活文档，如果就是它自己，换一个最近的文本标签
+  let left = active && active.editable && active.id !== right.id ? active : docById(s.splitLeftId)
+  if (!left || !left.editable || left.id === right.id) {
+    left = S.state.docs.find((d) => d.editable && d.id !== right.id) ?? null
+  }
+  if (!left || !left.editable || left.id === right.id) {
+    toast('先打开另一个文本文件，再把它分到右侧')
+    return
+  }
+  s.splitEnabled = true
+  s.splitLeftId = left.id
+  s.splitRightId = right.id
+  s.splitFocus = 'right'
+  S.saveSettings()
+  applySplitRatio()
+  S.setActive(right.id)
+  toast('已开启分屏（⌘\\ 关闭）', 1600)
+}
+
+function disableSplit(): void {
+  const s = S.state.settings
+  s.splitEnabled = false
+  S.saveSettings()
+  ui.splitPane.style.display = 'none'
+  ui.splitDivider.style.display = 'none'
+  syncActive()
+  toast('已关闭分屏', 1200)
+}
+
+function toggleSplitForActive(): void {
+  const s = S.state.settings
+  if (s.splitEnabled) { disableSplit(); return }
+  const active = S.activeDoc()
+  if (!active || !active.editable) { toast('只有文本文件可以分屏'); return }
+  const other = S.state.docs.find((d) => d.id !== active.id && d.editable)
+  if (!other) { toast('再打开一个文件才能分屏'); return }
+  enableSplit(other.id)
+}
+
+function wireSplitDivider(el: HTMLElement): void {
+  el.addEventListener('mousedown', (ev) => {
+    ev.preventDefault()
+    const box = ui.panes.getBoundingClientRect()
+    const move = (e: MouseEvent) => {
+      const r = Math.min(0.75, Math.max(0.25, (e.clientX - box.left) / box.width))
+      S.state.settings.splitRatio = r
+      applySplitRatio()
+    }
+    const up = () => {
+      document.removeEventListener('mousemove', move)
+      document.removeEventListener('mouseup', up)
+      S.saveSettings()
+    }
+    document.addEventListener('mousemove', move)
+    document.addEventListener('mouseup', up)
+  })
+}
+
+/** 渲染分屏；返回 true 表示当前处于分屏模式 */
+function renderSplitMode(): boolean {
+  const pair = activeSplit()
+  const s = S.state.settings
+  if (!pair) {
+    ui.splitPane.style.display = 'none'
+    ui.splitDivider.style.display = 'none'
+    ui.panes.classList.remove('split')
+    return false
+  }
+  ui.panes.classList.add('split')
+  applySplitRatio()
+  ui.splitDivider.style.display = 'block'
+  ui.splitPane.style.display = 'flex'
+  ui.splitHint.style.display = 'none'
+  // 左栏沿用主编辑器，但内容必须是左栏自己的文档（activeId 可能指向右栏）
+  editor?.setDoc(pair.left)
+  // 右栏
+  const showRightEditor = !!pair.right && pair.right.editable
+  editor2?.setDoc(showRightEditor ? pair.right : null)
+  ui.editorHost2.style.display = showRightEditor ? '' : 'none'
+  ui.splitHint.style.display = showRightEditor ? 'none' : 'flex'
+  // 左栏：沿用主编辑器
+  ui.emptyHost.classList.add('hidden')
+  ui.lockHost.style.display = 'none'
+  ui.editorPane.classList.remove('hidden')
+  ui.previewPane.classList.add('hidden')
+  if (termHost) termHost.style.display = 'none'
+  if (remoteHost) remoteHost.style.display = 'none'
+  ui.gitHost && (ui.gitHost.style.display = 'none')
+  browser?.hide()
+  ui.viewSwitch.style.display = ''
+  updateTreeActive()
+  renderStatus()
+  renderTitle()
+  return true
 }
 
 /** 编辑器里的右键菜单：替代 macOS 的系统菜单（原生菜单会被我们 preventDefault 掉） */
@@ -734,7 +914,15 @@ function showEditorMenu(info: EditorContextInfo): void {
 }
 
 async function closeTab(id: string): Promise<void> {
+  const s = S.state.settings
+  const wasSplit = s.splitEnabled && (s.splitLeftId === id || s.splitRightId === id)
   const ok = await S.closeDoc(id)
+  if (wasSplit) {
+    if (s.splitLeftId === id) s.splitLeftId = null
+    if (s.splitRightId === id) s.splitRightId = null
+    if (!s.splitLeftId || !s.splitRightId) s.splitEnabled = false
+    S.saveSettings()
+  }
   if (!ok) toast('标签页已锁定，右键解锁后再关闭')
 }
 
@@ -787,6 +975,7 @@ function releasePreviewDom(): void {
 
 function syncActive(): void {
   const doc = S.activeDoc()
+  if (renderSplitMode()) { renderTabsBar(); return }
   // 切走之前先记住预览的滚动位置：预览面板会被 display:none，
   // 再显示回来 scrollTop 就是 0 了（md ↔ 编辑器标签切换会踩到）
   if (!ui.previewPane.classList.contains('hidden')) memoPreviewScroll(ui.previewHost)
@@ -977,6 +1166,14 @@ function tabMenu(id: string, ev: MouseEvent): void {
       : { label: '锁定标签页', icon: 'lock', onClick: () => { doc.locked = true; S.setActive(doc.id) } },
     ...dup,
     ...(dup.length ? [{ sep: true }] : []),
+    ...(doc.editable
+      ? [{
+          label: S.state.settings.splitEnabled ? '关闭分屏' : '在右侧打开（分屏）',
+          icon: 'split',
+          sub: '⌘\\',
+          onClick: () => { S.state.settings.splitEnabled ? disableSplit() : enableSplit(id) }
+        }, { sep: true }]
+      : []),
     { label: '关闭', icon: 'close', sub: '⌘W', onClick: () => closeTab(id) },
     { label: '关闭其他', onClick: () => closeOthers(id) },
     { label: '关闭右侧所有标签', onClick: () => closeRight(id) },
@@ -1265,6 +1462,11 @@ function installKeys(): void {
     const k = ev.key.toLowerCase()
     const stop = () => { ev.preventDefault(); ev.stopPropagation() }
 
+    if (ev.key === '\\' || k === '\\') {
+      stop()
+      toggleSplitForActive()
+      return
+    }
     if (k === 's') {
       stop()
       editor.flush()

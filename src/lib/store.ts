@@ -59,6 +59,15 @@ export interface Settings {
   uiFontSize?: number
   /** 界面字号是否跟随编辑字号等比缩放 */
   uiFollowContent?: boolean
+  /** 左右分屏：是否开启 */
+  splitEnabled?: boolean
+  /** 分屏左/右两栏各自显示的文档 id */
+  splitLeftId?: string | null
+  splitRightId?: string | null
+  /** 最后聚焦的是哪一栏（决定新标签打开到哪边） */
+  splitFocus?: 'left' | 'right'
+  /** 分屏左栏宽度占比（0.25–0.75） */
+  splitRatio?: number
   /** 终端字体；留空 = 用内置等宽字体栈 */
   termFontFamily: string
   roots: string[]

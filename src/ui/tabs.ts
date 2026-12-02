@@ -13,7 +13,7 @@ export interface TabActions {
 let lastActive: string | null = null
 
 export function renderTabs(host: HTMLElement, docs: Doc[], activeId: string | null, actions: TabActions,
-                          activity?: Set<string>, states?: Map<string, string>): void {
+                          activity?: Set<string>, states?: Map<string, string>, splitIds?: { left: string | null; right: string | null }): void {
   clear(host)
   let dragId: string | null = null
   const nameCounts = new Map<string, number>()
@@ -44,6 +44,8 @@ export function renderTabs(host: HTMLElement, docs: Doc[], activeId: string | nu
     const active = doc.id === activeId
     const tab = el('div', {
       class: 'tab' + (active ? ' active' : '')
+        + (splitIds && splitIds.right === doc.id ? ' in-split' : '')
+        + (splitIds && splitIds.left === doc.id && activeId !== doc.id ? ' in-split-left' : '')
         + (doc.locked ? ' locked' : '')
         + (activity?.has(doc.id) && !active ? ' has-output' : ''),
       title: (doc.path || doc.name)
