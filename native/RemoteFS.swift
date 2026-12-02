@@ -150,6 +150,23 @@ enum RemoteFS {
             if let err = res["error"] as? String { return ["error": err] }
             return NSNull()
 
+        case "fs.move", "fs.copy":
+            guard let fromRaw = params["from"] as? String, let (fromId, fromTarget, fromAbs) = parse(fromRaw) else {
+                return ["error": "源路径不是已注册的远程会话"]
+            }
+            guard let toRaw = params["to"] as? String, let (toId, toTarget, toAbs) = parse(toRaw) else {
+                return ["error": "目标路径不是已注册的远程会话"]
+            }
+            guard fromId == toId && fromTarget.host == toTarget.host else {
+                return ["error": method == "fs.move" ? "不能跨会话移动，请先下载再上传" : "不能跨会话复制"]
+            }
+            let op = method == "fs.move" ? "mv -f" : "cp -a"
+            let res = Remote.run(fromTarget, command: "\(op) \(Remote.quote(fromAbs)) \(Remote.quote(toAbs)) 2>&1")
+            if res.code != 0 {
+                return ["error": String(data: res.out, encoding: .utf8) ?? (method == "fs.move" ? "移动失败" : "复制失败")]
+            }
+            return NSNull()
+
         case "fs.stat":
             let res = Remote.run(target, command: "stat -c '%s %Y %F' \(Remote.quote(abs)) 2>/dev/null || stat -f '%z %m %HT' \(Remote.quote(abs))")
             let out = (String(data: res.out, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
