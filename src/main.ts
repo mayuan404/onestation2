@@ -7,7 +7,7 @@ import { displayPath, pathVariants, relativePath } from './lib/paths'
 import * as S from './lib/store'
 import { checkJSON } from './lib/jsoncheck'
 import { getErrors, subscribeErrors } from './lib/errors'
-import { readBlame, repoRootOf, commitStat } from './lib/git'
+import { readBlame, repoRootOf, commitStat, gitRun, shq } from './lib/git'
 import type { BlameInfo } from './editor/editor'
 import { errorPanel } from './ui/overlays'
 import type { Doc } from './lib/store'
@@ -2070,8 +2070,42 @@ function entryMenu(entry: Entry, ev: MouseEvent): void {
   contextMenu(ev.clientX, ev.clientY, items)
 }
 
+/** 本地仓库的 git 动作：走 local.exec（macOS 上 git.ts 已经支持本地路径） */
+async function localGitAction(root: string, action: 'fetch' | 'pull' | 'push' | 'commit', message = ''): Promise<void> {
+  const label = action === 'fetch' ? '获取' : action === 'pull' ? '拉取' : action === 'push' ? '推送' : '提交'
+  const cmd = action === 'fetch' ? 'git fetch --all --prune 2>&1'
+    : action === 'pull' ? 'git pull 2>&1'
+    : action === 'push' ? 'git push 2>&1'
+    : `git add -A && git commit -m ${shq(message)} 2>&1`
+  toast(`正在${label}…`, 2000)
+  const run = await gitRun(root, cmd, 180)
+  const out = (run.stdout || run.stderr || '').trim().split('\n').slice(-3).join('\n')
+  toast(out ? out.slice(0, 180) : (run.code === 0 ? `${label}完成` : `${label}失败`), 4000)
+  sidebar.invalidate(root)
+  await sidebar.refresh()
+}
+
+/** 本地根右键菜单里的 Git 分组（只在它是仓库时出现） */
+function localGitMenuItems(root: string): any[] {
+  const branch = sidebar.gitBranchOf(root)
+  if (!branch) return []
+  return [
+    { label: `Git 面板（${branch}）`, icon: 'git', onClick: () => { S.openGitTab(root, basename(root)) } },
+    { label: '获取 git fetch', icon: 'refresh', onClick: () => { void localGitAction(root, 'fetch') } },
+    { label: '拉取 git pull', icon: 'arrow-left', onClick: () => { void localGitAction(root, 'pull') } },
+    { label: '推送 git push', icon: 'external', onClick: () => { void localGitAction(root, 'push') } },
+    { label: '提交全部改动…', icon: 'check', onClick: async () => {
+      const msg = await prompt({ title: '提交信息', label: 'git commit -m' })
+      if (msg) void localGitAction(root, 'commit', msg)
+    } },
+    { sep: true }
+  ]
+}
+
 function rootMenu(root: string, ev: MouseEvent): void {
+  const gitItems = root.startsWith('ssh://') ? [] : localGitMenuItems(root)
   contextMenu(ev.clientX, ev.clientY, [
+    ...gitItems,
     { label: '新建文件', icon: 'file-plus', onClick: () => newFile(root) },
     { label: '新建文件夹', icon: 'folder-plus', onClick: () => newFolder(root) },
     ...(root.startsWith('ssh://')

@@ -72,6 +72,10 @@ export class Sidebar {
   private byPath = new Map<string, Entry>()
   private remoteStatus = new Map<string, string>()
   private remoteBranch = new Map<string, string>()
+  /** 本地仓库的当前分支（root → branch），空 = 不是 git 仓库 */
+  private localBranch = new Map<string, string>()
+  /** 本地仓库里改动过的文件（绝对路径 → 单字符状态码） */
+  private localStatus = new Map<string, string>()
   private entrySig = new Map<string, string>()
   private renderedTabs = new Set<SidebarTab>()
   private dirty = false
@@ -81,6 +85,7 @@ export class Sidebar {
   private forceNext = false
   private lastExpKey = ''
   private remoteBusy = false
+  private localGitBusy = false
 
   /** 某一分区里当前可见（已展开）的目录 */
   private visibleDirs(tab: SidebarTab): string[] {
@@ -535,6 +540,13 @@ export class Sidebar {
     clear(this.localPane)
     this.localPane.append(frag)
     this.restoreScroll(this.scrollMem.local)
+    // 先用上一轮缓存把分支/改动标好，再后台刷新（避免每次重建都闪一下）
+    for (const row of Array.from(this.localPane.querySelectorAll<HTMLElement>('.tree-row[data-root="1"]'))) {
+      const br = this.localBranch.get(row.dataset.path || '')
+      if (br) this.applyBranchChip(row, br)
+    }
+    this.paintLocalStatus()
+    this.refreshLocalGitStatus(token).catch(() => {})
   }
 
   /** 先铺根节点，再逐个补展开的子目录，切过去不会先看到一块空白 */
@@ -562,6 +574,74 @@ export class Sidebar {
     }
     this.remotePane.replaceChildren(frag)
     this.restoreScroll(this.scrollMem.remote)
+  }
+
+  /** 本地文件改动徽标：按 localStatus 就地更新行上的 .git-badge（不重建 DOM） */
+  private paintLocalStatus(): void {
+    for (const row of Array.from(this.localPane.querySelectorAll<HTMLElement>('.tree-row'))) {
+      const path = row.dataset.path || ''
+      const isDir = row.dataset.dir === '1' || row.dataset.root === '1'
+      let code = this.localStatus.get(path) || ''
+      if (!code && isDir) {
+        const prefix = path.replace(/\/$/, '') + '/'
+        for (const key of this.localStatus.keys()) {
+          if (key.startsWith(prefix)) { code = '·'; break }
+        }
+      }
+      let badge = row.querySelector('.git-badge') as HTMLElement | null
+      if (!code) { badge?.remove(); continue }
+      if (!badge) {
+        badge = el('span', { class: 'git-badge' })
+        // 插在文件名后面（行尾之前）
+        const nm = row.querySelector('.nm')
+        if (nm && nm.nextSibling) row.insertBefore(badge, nm.nextSibling)
+        else row.append(badge)
+      }
+      badge.textContent = code
+      badge.dataset.code = code
+    }
+  }
+
+  /** 后台探测每个本地根是不是 git 仓库、当前分支是什么（只更新根行的 chip，不重建树） */
+  private async refreshLocalGitStatus(token: number): Promise<void> {
+    if (this.localGitBusy) return
+    const roots = state.roots.slice(0, 24)
+    if (!roots.length) return
+    this.localGitBusy = true
+    try {
+      const { readStatus } = await import('../lib/git')
+      const results = await Promise.all(roots.map(async (root) => {
+        const r = await readStatus(root).catch(() => null)
+        return { root, status: r?.status }
+      }))
+      let changed = false
+      for (const { root, status } of results) {
+        const branch = status?.branch ?? ''
+        if ((this.localBranch.get(root) ?? '') !== branch) {
+          if (branch) this.localBranch.set(root, branch)
+          else this.localBranch.delete(root)
+          changed = true
+        }
+        // 刷新这个根的改动集合
+        const prefix = root.replace(/\/$/, '') + '/'
+        for (const key of Array.from(this.localStatus.keys())) {
+          if (key.startsWith(prefix)) this.localStatus.delete(key)
+        }
+        for (const f of status?.files ?? []) {
+          if (f?.path) this.localStatus.set(prefix + f.path, f.code)
+        }
+        if (!branch) continue
+        const row = Array.from(this.localPane.querySelectorAll<HTMLElement>('.tree-row[data-root="1"]'))
+          .find((r) => r.dataset.path === root)
+        if (row) this.applyBranchChip(row, branch, status?.ahead ?? 0, status?.behind ?? 0)
+      }
+      if (token === this.token) {
+        this.paintLocalStatus()
+        if (changed) this.syncHead()
+      }
+    } finally {
+      this.localGitBusy = false
+    }
   }
 
   /** 后台拉取每个远程仓库的 git 状态，有变化才重画一次树 */
@@ -600,6 +680,22 @@ export class Sidebar {
     } finally {
       this.remoteBusy = false
     }
+  }
+
+  /** 本地根是不是 git 仓库（有分支就说明是） */
+  gitBranchOf(path: string): string {
+    return this.localBranch.get(path) ?? ''
+  }
+
+  private applyBranchChip(row: HTMLElement, branch: string, ahead = 0, behind = 0): void {
+    let chip = row.querySelector('.git-branch') as HTMLElement | null
+    const text = branch ? '⎇ ' + branch + (ahead ? ' ↑' + ahead : '') + (behind ? ' ↓' + behind : '') : ''
+    if (!text) { chip?.remove(); return }
+    if (!chip) {
+      chip = el('span', { class: 'git-branch' })
+      row.append(chip)
+    }
+    chip.textContent = text
   }
 
   private rootRow(root: string, label?: string, kind?: 'remote'): HTMLElement {

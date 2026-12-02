@@ -232,7 +232,8 @@ export function mountGitPanel(host: HTMLElement, treePath: string, title: string
 
     function paintBranches(): void {
       clear(branchSel)
-      const local = branches.filter((b) => !b.name.includes('/'))
+      // 本地分支名可能带 "/"（feat/windows），按 ref 前缀判断而不是猜名字
+      const local = branches.filter((b) => !b.remote)
       for (const b of local) {
         branchSel.append(el('option', { value: b.name, selected: b.current ? 'selected' : undefined }, b.name))
       }

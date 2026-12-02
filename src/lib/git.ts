@@ -43,7 +43,9 @@ export async function readStatus(treePath: string): Promise<{ status: GitStatusP
 }
 
 export async function readBranches(treePath: string): Promise<GitBranch[]> {
-  const run = await gitRun(treePath, "git branch -a --format='%(refname:short)%09%(HEAD)'", 20)
+  // 用完整 ref 而不是 short name：本地分支本身可能带 "/"（feat/windows），
+  // 用 "名字里有没有 /" 来区分本地/远端会把这类分支误判成远端分支。
+  const run = await gitRun(treePath, "git branch -a --format='%(refname)%09%(HEAD)'", 20)
   return run.code === 0 ? parseBranches(run.stdout) : []
 }
 

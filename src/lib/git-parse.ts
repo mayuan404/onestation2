@@ -18,7 +18,7 @@ export interface GitStatusParsed {
   files: GitFile[]
 }
 
-export interface GitBranch { name: string; current: boolean }
+export interface GitBranch { name: string; current: boolean; remote?: boolean }
 export interface GitCommit { hash: string; author: string; when: string; subject: string; parents?: string[]; graph?: string }
 
 function codeOf(x: string, y: string): string {
@@ -85,9 +85,11 @@ export function parseBranches(raw: string): GitBranch[] {
     .filter(Boolean)
     .map((line) => {
       const tab = line.indexOf('\t')
-      const name = (tab >= 0 ? line.slice(0, tab) : line).trim()
+      const ref = (tab >= 0 ? line.slice(0, tab) : line).trim()
       const head = tab >= 0 ? line.slice(tab + 1).trim() : ''
-      return { name, current: head === '*' }
+      const remote = ref.startsWith('refs/remotes/')
+      const name = ref.replace(/^refs\/heads\//, '').replace(/^refs\/remotes\//, '')
+      return { name, current: head === '*', remote }
     })
     .filter((b) => !!b.name && !b.name.endsWith('/HEAD') && b.name !== '(detached)')
 }
