@@ -4,6 +4,7 @@ import { el, clear, debounce } from './lib/dom'
 import { icon } from './lib/icons'
 import { basename, detectKind, dirname, extname, humanSize, isEditable, joinPath } from './lib/files'
 import { displayPath, pathVariants, relativePath } from './lib/paths'
+import { identifierAt, pickDefinitions, pickReferences, sortHits, type NavHit } from './lib/nav'
 import * as S from './lib/store'
 import { checkJSON } from './lib/jsoncheck'
 import { getErrors, subscribeErrors } from './lib/errors'
@@ -317,6 +318,7 @@ function buildShell(): void {
   }
   editor.onBlameClick = (info) => { void showCommitInfo(info) }
   editor.onContextMenu = (info) => showEditorMenu(info, 'left')
+  editor.onMetaClick = (info) => { void runNavigate(paneDoc('left'), identifierAt(info.lineText, info.col), 'def') }
   editor.setWrap(S.state.settings.lineWrap)
   editor2 = new Editor(ui.editorHost2)
   editor2.onChange = (text) => {
@@ -335,6 +337,7 @@ function buildShell(): void {
   }
   editor2.onBlameClick = (info) => { void showCommitInfo(info) }
   editor2.onContextMenu = (info) => showEditorMenu(info, 'right')
+  editor2.onMetaClick = (info) => { void runNavigate(paneDoc('right'), identifierAt(info.lineText, info.col), 'def') }
   editor2.setWrap(S.state.settings.lineWrap)
   ui.editorPane.addEventListener('mousedown', () => focusSplitPane('left'), true)
   ui.splitPane.addEventListener('mousedown', () => focusSplitPane('right'), true)
@@ -925,6 +928,112 @@ function renderSplitMode(): boolean {
   return true
 }
 
+/* ---------------- 轻量符号跳转 ---------------- */
+
+interface NavTarget { kind: 'local' | 'remote'; root: string; profile?: TermProfile }
+
+function navTargetFor(doc: Doc): NavTarget | null {
+  const p = doc.path || ''
+  if (!p) return null
+  if (p.startsWith('ssh://')) {
+    const id = p.slice('ssh://'.length).split('/')[0]
+    const rr = (S.state.remoteRoots ?? []).find((r) => r.id === id)
+      ?? (S.state.remoteRoots ?? []).find((r) => p.startsWith(remoteRootPath(r) + '/'))
+    if (!rr) return null
+    return {
+      kind: 'remote', root: rr.path,
+      profile: { id: rr.id, name: rr.name, kind: 'ssh', host: rr.host, port: rr.port, user: rr.user, hasPassword: !!rr.secretId }
+    }
+  }
+  const roots = S.state.roots.filter((r) => p === r || p.startsWith(r + '/')).sort((a, b) => b.length - a.length)
+  return { kind: 'local', root: roots[0] ?? dirname(p) }
+}
+
+async function collectNavHits(doc: Doc, word: string): Promise<NavHit[]> {
+  const t = navTargetFor(doc)
+  if (!t) return []
+  if (t.kind === 'remote' && t.profile) {
+    const absRoot = t.root.replace(/\/+$/, '')
+    const res = await invoke<any>('remote.grep', {
+      ...remoteTargetForProfile(t.profile), path: absRoot, query: word, limit: 200, caseSensitive: true
+    }).catch(() => null)
+    return (res?.hits ?? []).map((h: any) => ({
+      path: `ssh://${t.profile!.id}${absRoot}/${h.rel}`,
+      name: String(h.rel).split('/').pop() || h.rel,
+      line: Number(h.line) || 0,
+      preview: String(h.text || ''),
+      remote: true,
+      profile: t.profile,
+      abs: `${absRoot}/${h.rel}`
+    }))
+  }
+  const res = await invoke<any[]>('fs.search', {
+    root: t.root, query: word, limit: 200, caseSensitive: true, namesOnly: false, budget: 12
+  }).catch(() => [])
+  return (res ?? []).filter((h) => h.kind === 'content').map((h) => ({
+    path: h.path, name: h.name, line: Number(h.line) || 0, preview: String(h.preview || '')
+  }))
+}
+
+async function openNavHit(hit: NavHit): Promise<void> {
+  if (hit.remote) {
+    await openRemoteSearchHit(hit)
+    if (hit.line > 1) setTimeout(() => { editor.scrollToLine(hit.line) }, 900)
+    return
+  }
+  await openFile(hit.path)
+  if (hit.line > 1) setTimeout(() => { editor.scrollToLine(hit.line) }, 250)
+}
+
+/** 候选多于一个时弹一个小列表 */
+function showNavPicker(title: string, hits: NavHit[]): void {
+  const list = el('div', { class: 'list' })
+  let sel = 0
+  const render = () => {
+    clear(list)
+    hits.forEach((hit, i) => {
+      const row = el('div', { class: 'search-hit' + (i === sel ? ' sel' : '') })
+      const top = el('div', { class: 'top' })
+      const ic = el('div', { class: 'ic' })
+      ic.append(icon(hit.remote ? 'external' : 'file'))
+      top.append(ic, el('span', {}, hit.name), el('span', { class: 'ln' }, `:${hit.line}`))
+      top.append(el('span', { class: 'pth', style: { marginLeft: 'auto', color: 'var(--fg-3)', fontSize: '10.5px' } },
+        hit.remote ? (hit.abs || '').replace(/^.*\/([^/]+\/[^/]+)$/, '$1') : hit.path.replace(/^.*\/([^/]+\/[^/]+)$/, '$1')))
+      const pv = el('div', { class: 'pv' }, (hit.preview || '').trim().slice(0, 160))
+      row.append(top, pv)
+      row.addEventListener('click', () => { close(); void openNavHit(hit) })
+      list.append(row)
+    })
+    list.children[sel]?.scrollIntoView({ block: 'nearest' })
+  }
+  const panel = el('div', { class: 'palette' }, el('div', { class: 'empty-row' }, title), list)
+  const scrim = el('div', { class: 'scrim', style: { alignItems: 'flex-start' } }, panel)
+  document.body.append(scrim)
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key === 'Escape') { ev.preventDefault(); close() }
+    else if (ev.key === 'ArrowDown') { ev.preventDefault(); sel = Math.min(sel + 1, hits.length - 1); render() }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); sel = Math.max(sel - 1, 0); render() }
+    else if (ev.key === 'Enter') { ev.preventDefault(); const h = hits[sel]; if (h) { close(); void openNavHit(h) } }
+  }
+  const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey, true) }
+  document.addEventListener('keydown', onKey, true)
+  scrim.addEventListener('mousedown', (ev) => { if (ev.target === scrim) close() })
+  render()
+}
+
+async function runNavigate(doc: Doc | null, word: string, mode: 'def' | 'ref'): Promise<void> {
+  if (!doc || !word) { toast('把光标放在一个标识符上再试'); return }
+  const all = await collectNavHits(doc, word)
+  const ext = (doc.ext || '').toLowerCase()
+  const hits = sortHits(mode === 'def' ? pickDefinitions(all, ext, word) : pickReferences(all, word), doc.path)
+  if (!hits.length) {
+    toast(mode === 'def' ? `没有找到「${word}」的定义` : `没有找到「${word}」的引用`)
+    return
+  }
+  if (mode === 'def' && hits.length === 1) { void openNavHit(hits[0]); return }
+  showNavPicker(mode === 'def' ? `「${word}」的定义（${hits.length}）` : `「${word}」的引用（${hits.length}）`, hits)
+}
+
 /** 编辑器里的右键菜单：替代 macOS 的系统菜单（原生菜单会被我们 preventDefault 掉） */
 function showEditorMenu(info: EditorContextInfo, side: 'left' | 'right' = 'left'): void {
   const doc = paneDoc(side) ?? S.activeDoc()
@@ -947,6 +1056,10 @@ function showEditorMenu(info: EditorContextInfo, side: 'left' | 'right' = 'left'
   } else {
     items.push({ header: true, label: `临时文件 · 第 ${line} 行` })
   }
+  const word = identifierAt(info.lineText, info.col)
+  items.push({ label: '跳转到定义', icon: 'search', disabled: !word, onClick: () => { void runNavigate(doc, word, 'def') } })
+  items.push({ label: '查找引用', icon: 'search', disabled: !word, onClick: () => { void runNavigate(doc, word, 'ref') } })
+  items.push({ sep: true })
   items.push({ label: '复制此行内容', icon: 'file', onClick: () => copyText(info.lineText, '已复制本行') })
   items.push({
     label: '复制选中内容', icon: 'copy', disabled: !info.hasSelection,

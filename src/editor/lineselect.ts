@@ -111,6 +111,9 @@ function fixLineLanding(tr: Transaction) {
   const line = doc.lineAt(pos)
   // 只处理「正好落在行首」的情况：⌘↑/⌘↓ 的默认落点
   if (pos !== line.from) return tr
+  // 只处理“相邻行之间”的吸附：跳转到定义/行号可能一次跨很多行，
+  // 那种情况必须老老实实落在目标行行首（否则会显示成上一行）
+  if (doc.lineAt(prev.head).number !== line.number - 1) return tr
   const end = pos - 1
   if (end <= 0 || doc.lineAt(end).to !== end) return tr
   if (doc.lineAt(end).from !== prevLineStart(doc, end)) return tr

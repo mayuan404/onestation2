@@ -303,6 +303,8 @@ export class Editor {
   onBlameClick: (info: BlameInfo) => void = () => {}
   /** 右键：交回给主程序弹自定义菜单（原生菜单在那里被拦掉了） */
   onContextMenu: (info: EditorContextInfo) => void = () => {}
+  /** ⌘+点击：跳到定义（传行号与列号，主程序自己取词） */
+  onMetaClick: (info: { line: number; col: number; lineText: string }) => void = () => {}
 
   constructor(host: HTMLElement) {
     this.view = new EditorView({
@@ -415,7 +417,17 @@ export class Editor {
           })
           return true
         },
-        mousedown: (ev) => {
+        mousedown: (ev, view) => {
+          // ⌘+点击 = 跳转到定义（在 blame 判断之前，避免抢焦点逻辑）
+          if (ev.button === 0 && ev.metaKey && ev.detail === 1) {
+            const p = view.posAtCoords({ x: ev.clientX, y: ev.clientY }, false)
+            if (typeof p === 'number') {
+              const ln = view.state.doc.lineAt(p)
+              this.onMetaClick({ line: ln.number, col: Math.min(p, ln.to) - ln.from + 1, lineText: ln.text })
+              ev.preventDefault()
+              return true
+            }
+          }
           const t = (ev.target as HTMLElement | null)?.closest?.('.cm-blame') as HTMLElement | null
           if (!t) return false
           const info = (t as any).__blame as BlameInfo | undefined

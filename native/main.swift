@@ -1101,6 +1101,19 @@ final class API {
                 limit: params["limit"] as? Int ?? 60,
                 caseSensitive: params["caseSensitive"] as? Bool ?? false)
 
+        case "remote.grep":
+            let gt = Remote.Target(
+                host: params["host"] as? String ?? "",
+                port: params["port"] as? Int ?? 22,
+                user: params["user"] as? String ?? "root",
+                secretId: params["secretId"] as? String,
+                mockLocal: (params["mockLocal"] as? Bool) ?? ((params["host"] as? String) == "mock"))
+            return Remote.grep(gt,
+                root: params["path"] as? String ?? ".",
+                query: params["query"] as? String ?? "",
+                limit: params["limit"] as? Int ?? 60,
+                caseSensitive: params["caseSensitive"] as? Bool ?? false)
+
         case "remote.list", "remote.download", "remote.downloadCancel", "remote.upload", "remote.uploadCancel", "remote.mkdir",
              "remote.remove", "remote.rename":
             let t = Remote.Target(

@@ -224,6 +224,38 @@ enum Remote {
         return ["entries": entries]
     }
 
+    /// 远端内容搜索：grep -rn 只跑一次，每文件最多 3 条，避免大仓库把 ssh 拖死
+    static func grep(_ t: Target, root: String, query: String, limit: Int, caseSensitive: Bool) -> [String: Any] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return ["hits": []] }
+        let n = max(1, min(200, limit))
+        let ci = caseSensitive ? "" : "-i "
+        let cmd = "cd \(quote(root)) 2>/dev/null || exit 7; "
+            + "LC_ALL=C grep -rn \(ci)-F -m 3 --exclude-dir=.git --exclude-dir=node_modules -- \(quote(q)) . 2>/dev/null | head -n \(n)"
+        let res = run(t, command: cmd, timeout: 20)
+        let text = String(data: res.out, encoding: .utf8) ?? ""
+        if res.code != 0 && text.isEmpty {
+            let err = String(data: res.err, encoding: .utf8) ?? ""
+            return ["error": err.isEmpty ? "远端搜索失败（退出码 \(res.code)）" : err.trimmingCharacters(in: .whitespacesAndNewlines), "hits": []]
+        }
+        var hits: [[String: Any]] = []
+        for raw in text.components(separatedBy: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty { continue }
+            guard let colon1 = line.firstIndex(of: ":") else { continue }
+            let relRaw = String(line[line.startIndex..<colon1])
+            let rest = line[line.index(after: colon1)...]
+            guard let colon2 = rest.firstIndex(of: ":") else { continue }
+            let lineNo = Int(rest[rest.startIndex..<colon2]) ?? 0
+            let content = String(rest[rest.index(after: colon2)...])
+            let rel = relRaw.hasPrefix("./") ? String(relRaw.dropFirst(2)) : relRaw
+            if rel.isEmpty { continue }
+            hits.append(["rel": rel, "line": lineNo, "text": String(content.prefix(160))])
+            if hits.count >= n { break }
+        }
+        return ["hits": hits]
+    }
+
     /// 远程文件名搜索：只跑 find，不扫内容，避免大仓库 grep 慢到不可用。
     static func search(_ t: Target, root: String, query: String, limit: Int, caseSensitive: Bool) -> [String: Any] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
