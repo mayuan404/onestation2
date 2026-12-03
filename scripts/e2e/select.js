@@ -31,7 +31,7 @@
     check('editor row found', !!line2)
     dbl(line2)
     await sleep(250)
-    check('editor double-click selects whole row', cur().text === 'CCCC DDDD', JSON.stringify(cur()))
+    check('editor double-click selects token', cur().text === 'CCCC', JSON.stringify(cur()))
 
     // ⌘C 写进系统剪贴板（由宿主返回的剪贴板内容校验）
     document.querySelector('.cm-content').dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true }))

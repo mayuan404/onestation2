@@ -6,6 +6,7 @@ import { THEMES, ICON_SETS, applyTheme } from './theme'
 import { ctx } from '../lib/ctx'
 import { TERM_FONTS, applyTerminalFont, applyTerminalTheme } from './terminal'
 import { applyUiType, UI_FS_DEFAULT } from '../lib/uitype'
+import { setSelectDelims, DEFAULT_SELECT_DELIMS } from '../editor/lineselect'
 
 export function themePalette(): void {
   const items: PaletteItem[] = THEMES.map((t) => ({
@@ -62,10 +63,35 @@ export function openShortcuts(): void {
 export function openSettings(): void {
   openSheet('设置', (body, close) => {
     const s = S.state.settings
+    // 设置项越来越多，按用途分组：外观 / 编辑器 / 终端 / AI / 其他
+    const tabBar = el('div', { class: 'settings-tabs' })
+    const paneHost = el('div', { class: 'settings-panes' })
+    body.append(tabBar, paneHost)
+    const panes: Array<{ id: string; label: string; pane: HTMLElement; btn: HTMLElement }> = []
+    const paneById = new Map<string, HTMLElement>()
+    const mkPane = (id: string, label: string): HTMLElement => {
+      const pane = el('div', { class: 'settings-pane', style: { display: 'none' } })
+      paneHost.append(pane)
+      const btn = el('button', { class: 'settings-tab' }, label)
+      btn.addEventListener('click', () => showPane(id))
+      tabBar.append(btn)
+      panes.push({ id, label, pane, btn })
+      paneById.set(id, pane)
+      return pane
+    }
+    let cur: HTMLElement
+    const showPane = (id: string) => {
+      for (const p of panes) {
+        const on = p.id === id
+        p.pane.style.display = on ? '' : 'none'
+        p.btn.classList.toggle('active', on)
+      }
+    }
     const row = (label: string, hint: string, control: HTMLElement) => {
       const left = el('div', {}, el('div', { class: 'lbl' }, label), hint ? el('div', { class: 'hint' }, hint) : null)
-      body.append(el('div', { class: 'sheet-row' }, left, control))
+      cur.append(el('div', { class: 'sheet-row' }, left, control))
     }
+    cur = mkPane('look', '外观')
 
     const themeBtn = el('button', { class: 'ghost' }, THEMES.find((t) => t.id === s.theme)?.name ?? s.theme)
     themeBtn.addEventListener('click', () => { close(); themePalette() })
@@ -130,7 +156,8 @@ export function openSettings(): void {
     })
     row('跟随内容字号', `界面字号随编辑字号等比缩放（内容 ${s.fontSize} ↔ 界面 ${Math.round((s.fontSize / 1.2) * 10) / 10}px）`, followBox)
 
-    // ---- 终端字号 / 字体（与编辑器独立） ----
+    // ---- 终端（字号 / 字体 / 默认目录） ----
+    cur = mkPane('term', '终端')
     const termSize = Number(s.termFontSize) || 13
     const termRange = el('input', { type: 'range', min: '9', max: '22', step: '1', value: String(termSize) })
     const termVal = el('span', { class: 'val' }, `${termSize}px`)
@@ -154,6 +181,8 @@ export function openSettings(): void {
     })
     row('终端字体', '需要系统里装了该字体，否则自动回退', fontSel)
 
+    // ---- 编辑器 ----
+    cur = mkPane('edit', '编辑器')
     const mkToggle = (key: 'lineWrap' | 'autoSave' | 'showHidden', onChange?: () => void) => {
       const cb = el('input', { type: 'checkbox' })
       cb.checked = !!s[key]
@@ -168,6 +197,16 @@ export function openSettings(): void {
     row('自动换行', '长行在编辑器中折行显示', mkToggle('lineWrap', () => ctx.editor?.setWrap(s.lineWrap)))
     row('自动保存', '停止输入后自动写回磁盘', mkToggle('autoSave'))
     row('显示隐藏文件', '在文件树中显示以 . 开头的文件', mkToggle('showHidden', () => ctx.sidebar?.refresh()))
+
+    // 双击选词的分隔符：默认空格、冒号与常见标点
+    const delimInput = el('input', { class: 'opt-input', type: 'text', value: s.selectDelims ?? DEFAULT_SELECT_DELIMS, placeholder: DEFAULT_SELECT_DELIMS })
+    delimInput.title = '双击时遇到这些字符就断开；留空恢复默认'
+    delimInput.addEventListener('input', () => {
+      s.selectDelims = delimInput.value
+      setSelectDelims(delimInput.value || DEFAULT_SELECT_DELIMS)
+      S.saveSettings()
+    })
+    row('双击选中分隔符', '双击选词时遇到这些字符就断开（默认：空格、冒号、常见标点）', delimInput)
 
     const localDirBtn = el('button', { class: 'ghost' }, s.localCwd || '用户主目录（~）')
     localDirBtn.title = s.localCwd || '点击选择本地终端的默认启动目录'
@@ -187,9 +226,10 @@ export function openSettings(): void {
       localDirBtn.textContent = '用户主目录（~）'
       localDirBtn.title = '点击选择本地终端的默认启动目录'
     })
+    cur = paneById.get('term') ?? mkPane('term', '终端')
     row('本地终端目录', '新开本地终端时的起始目录', el('div', { style: { display: 'flex', gap: '6px' } }, localDirBtn, resetDir))
 
-    body.append(el('div', { class: 'sheet-section' }, 'AI 助手'))
+    cur = mkPane('ai', 'AI 助手')
     const aiUrlBtn = el('button', { class: 'ghost' }, s.aiBaseUrl || 'https://api.deepseek.com')
     aiUrlBtn.addEventListener('click', async () => {
       const v = await prompt({ title: 'API 地址', label: '兼容 OpenAI 格式的接口地址', value: s.aiBaseUrl })
@@ -246,7 +286,7 @@ export function openSettings(): void {
     })
     row('连接测试', '', testBtn)
 
-    body.append(el('div', { class: 'sheet-section' }, '帮助'))
+    cur = mkPane('misc', '其他')
     const keysBtn = el('button', { class: 'ghost' }, '查看快捷键…')
     keysBtn.addEventListener('click', () => { close(); openShortcuts() })
     row('快捷键', '所有可用的键盘组合', keysBtn)

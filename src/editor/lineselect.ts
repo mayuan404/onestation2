@@ -1,4 +1,4 @@
-import { EditorState, EditorSelection, Transaction } from '@codemirror/state'
+import { EditorState, EditorSelection, Transaction, type SelectionRange } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
 import { EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { Prec } from '@codemirror/state'
@@ -6,13 +6,47 @@ import { Prec } from '@codemirror/state'
 /**
  * 让编辑器里的选择行为对齐 Mac 上的编辑器习惯：
  *
- * 1. 双击 = 选中整行（CodeMirror 默认是「选词」，在等宽代码里很难用）；
+ * 1. 双击 = 按分隔符选词（默认空格、冒号、常见标点；可在设置里改）；
+ *    三击 = 选中整行（去掉行尾空白，避免浏览器把行尾空白也涂上选中色）；
  * 2. `⌘↑` / `⌘↓` = 以整行为单位跳，落点在本行行尾，而不是下一行行首。
  *
  * 只用 transactionFilter（作用于「所有」事务，包括手势产生的），
  * 不用 transactionExtender（只作用于 dispatch 产生的事务，且不接受选区）。
  */
 /** 行内文本的选区：去掉行尾空白，且不含换行（含换行会让浏览器把整行空白都涂上选中色） */
+/** 双击选中的“分隔符”：遇到这些字符就断开。可以在设置里改。 */
+export const DEFAULT_SELECT_DELIMS = ' \t:;,()[]{}<>"\'`，。；、（）【】'
+let selectDelims = DEFAULT_SELECT_DELIMS
+
+export function setSelectDelims(chars: string): void {
+  // 注意：允许只用空格当分隔符（trim 会把 " " 变成空串），所以只判断长度
+  selectDelims = (chars ?? '').length ? chars : DEFAULT_SELECT_DELIMS
+}
+
+export function getSelectDelims(): string {
+  return selectDelims
+}
+
+/** 双击按分隔符选词：只选光标所在的这一段，不越过分隔符 */
+function tokenSelection(state: EditorState, pos: number): EditorSelection {
+  return EditorSelection.create([tokenRange(state, pos)])
+}
+
+function tokenRange(state: EditorState, pos: number): SelectionRange {
+  const line = state.doc.lineAt(pos)
+  const text = line.text
+  const isDelim = (ch: string) => ch === '' || selectDelims.includes(ch)
+  let i = Math.min(Math.max(pos - line.from, 0), Math.max(0, text.length - 1))
+  if (!text.length) return EditorSelection.cursor(line.from)
+  if (isDelim(text[i]) && i > 0 && !isDelim(text[i - 1])) i -= 1
+  let a = i
+  let b = i + 1
+  while (a > 0 && !isDelim(text[a - 1])) a--
+  while (b < text.length && !isDelim(text[b])) b++
+  if (a >= b) return EditorSelection.cursor(pos)
+  return EditorSelection.range(line.from + a, line.from + b)
+}
+
 function lineTextSelection(state: EditorState, pos: number): EditorSelection {
   const doc = state.doc
   const line = doc.lineAt(pos)
@@ -27,7 +61,8 @@ export function editorLineSelection(): Extension {
       dblclick: (ev, view) => {
         const pos = view.posAtCoords({ x: ev.clientX, y: ev.clientY }, false)
         if (typeof pos !== 'number' || pos < 0) return false
-        view.dispatch({ selection: lineTextSelection(view.state, pos) })
+        // 双击按分隔符选词（默认空格、冒号、标点等），不再粗暴地选整行
+        view.dispatch({ selection: tokenSelection(view.state, pos) })
         // 不主动 focus：焦点可能正被预览围标，越界设焦点会让上面的 dispatch 落空
         view.requestMeasure()
         return true

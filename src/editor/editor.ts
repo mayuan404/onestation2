@@ -5,7 +5,7 @@ import {
   Decoration, WidgetType, ViewPlugin, type DecorationSet, type ViewUpdate
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { searchKeymap, highlightSelectionMatches, search, openSearchPanel, setSearchQuery, SearchQuery } from '@codemirror/search'
+import { searchKeymap, highlightSelectionMatches, search, openSearchPanel, setSearchQuery, SearchQuery, getSearchQuery } from '@codemirror/search'
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting, HighlightStyle, getIndentUnit } from '@codemirror/language'
 import { closeBrackets, closeBracketsKeymap, autocompletion, completionKeymap } from '@codemirror/autocomplete'
 import { tags as t } from '@lezer/highlight'
@@ -277,6 +277,7 @@ export interface EditorContextInfo {
 }
 
 export class Editor {
+
   view: EditorView
   /** setState 切换文档时会触发 docChanged，这段时间不能当成用户输入 */
   private syncing = false
@@ -308,6 +309,62 @@ export class Editor {
       parent: host,
       state: EditorState.create({ doc: '', extensions: this.extensions(false, null) })
     })
+    // 搜索面板的计数：面板是 CM 自己渲染的，没有 update 钩子可依赖，
+    // 用低频定时器刷新（面板不存在时立即返回，开销可以忽略）。
+    window.setInterval(() => this.refreshSearchCount(), 250)
+  }
+
+  /** 在搜索面板里显示「当前/总数」：直接读面板里的输入框，不依赖 CM 的搜索状态 */
+  private refreshSearchCount(): void {
+    try {
+      const panels = Array.from(document.querySelectorAll('.cm-search.cm-panel')) as HTMLElement[]
+      const panel = panels.find((p) => p.getClientRects().length > 0) ?? panels[0] ?? null
+      if (!panel) return
+      const input = panel.querySelector('input[name="search"]') as HTMLInputElement | null
+      if (!input) return
+      if (!input.dataset.countBound) {
+        input.dataset.countBound = '1'
+        input.addEventListener('input', () => this.refreshSearchCount())
+        for (const cb of Array.from(panel.querySelectorAll('input[type="checkbox"]'))) {
+          cb.addEventListener('change', () => this.refreshSearchCount())
+        }
+      }
+      let out = panel.querySelector('.cm-search-count') as HTMLElement | null
+      if (!out) {
+        out = document.createElement('span')
+        out.className = 'cm-search-count'
+        panel.append(out)
+      }
+      const needle = input.value
+      if (!needle) { out.textContent = ''; return }
+      const host = panel.closest('.cm-editor') as HTMLElement | null
+      const owner = (host && EditorView.findFromDOM(host)) || this.view
+      const text = owner.state.doc.toString()
+      const caseSensitive = !!(panel.querySelector('input[name="case"]') as HTMLInputElement | null)?.checked
+      const wholeWord = !!(panel.querySelector('input[name="word"]') as HTMLInputElement | null)?.checked
+      const useRe = !!(panel.querySelector('input[name="re"]') as HTMLInputElement | null)?.checked
+      const starts: number[] = []
+      if (useRe) {
+        try {
+          const re = new RegExp(needle, caseSensitive ? 'g' : 'gi')
+          let m: RegExpExecArray | null
+          while ((m = re.exec(text))) { starts.push(m.index); if (m.index === re.lastIndex) re.lastIndex++ }
+        } catch { out.textContent = '正则有误'; out.classList.add('empty'); return }
+      } else {
+        const hay = caseSensitive ? text : text.toLowerCase()
+        const nd = caseSensitive ? needle : needle.toLowerCase()
+        let i = hay.indexOf(nd)
+        while (i >= 0) {
+          if (!wholeWord || !/\w/.test(text[i - 1] ?? '') && !/\w/.test(text[i + nd.length] ?? '')) starts.push(i)
+          i = hay.indexOf(nd, i + 1)
+        }
+      }
+      const selFrom = owner.state.selection.main.from
+      let index = 0
+      for (const st of starts) if (st <= selFrom) index++
+      out.textContent = starts.length ? `${index || 0}/${starts.length}` : '无结果'
+      out.classList.toggle('empty', starts.length === 0)
+    } catch { /* 面板关掉的瞬间可能拿不到 DOM，忽略 */ }
   }
 
   private extensions(dark: boolean, lang: Extension | null): Extension[] {

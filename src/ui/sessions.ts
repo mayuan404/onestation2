@@ -186,6 +186,7 @@ export function remoteRootMenu(path: string, ev: MouseEvent): void {
   if (!root) return
   contextMenu(ev.clientX, ev.clientY, [
     { label: '刷新', icon: 'refresh', onClick: () => { ctx.sidebar?.invalidate(path); ctx.sidebar?.refresh() } },
+    { label: '在此目录搜索…', icon: 'search', onClick: () => { ctx.searchDir?.(path) } },
     { sep: true },
     { label: 'Git 面板（新标签页）', icon: 'git', onClick: () => { S.openGitTab(path, root.name) } },
     { label: '获取 git fetch', icon: 'refresh', onClick: () => gitAction(root, 'fetch') },

@@ -12,6 +12,7 @@ import type { BlameInfo } from './editor/editor'
 import { errorPanel } from './ui/overlays'
 import type { Doc } from './lib/store'
 import { Editor, type EditorContextInfo } from './editor/editor'
+import { setSelectDelims, DEFAULT_SELECT_DELIMS } from './editor/lineselect'
 import { renderPreview, renderEmpty, memoPreviewScroll, resetPreviewDoc, restorePreviewScroll } from './preview/preview'
 import { initScrollSync } from './preview/scroll-sync'
 import { AIPanel } from './ui/ai'
@@ -392,6 +393,7 @@ function buildShell(): void {
 
   ui.editorHost.style.setProperty('--editor-font-size', `${S.state.settings.fontSize}px`)
   applyUiType(S.state.settings)
+  setSelectDelims(S.state.settings.selectDelims || DEFAULT_SELECT_DELIMS)
 
   for (const [mode, ic, label] of [
     ['edit', 'pencil', '编辑'],
@@ -1716,11 +1718,40 @@ async function openRemoteSearchHit(hit: any): Promise<void> {
   }
 }
 
-function globalSearch(): void {
-  if (!S.state.roots.length && !(S.state.remoteRoots ?? []).length) { openFolder(); return }
-  const input = el('input', { type: 'text', placeholder: '搜索文件名与内容…', spellcheck: 'false' })
+interface SearchScope {
+  kind: 'local' | 'remote'
+  path: string
+  label: string
+  /** 远端作用域需要连接信息 */
+  profile?: TermProfile
+}
+
+/** 目录右键「搜索此目录」：把搜索限制在一个目录里（本地 / 远端都支持） */
+function searchInDir(path: string): void {
+  if (path.startsWith('ssh://')) {
+    const id = path.slice('ssh://'.length).split('/')[0]
+    const rr = (S.state.remoteRoots ?? []).find((r) => (r.secretId || r.id) === id)
+    if (!rr) { toast('这个远端目录没有可用的连接信息'); return }
+    globalSearch({
+      kind: 'remote',
+      path,
+      label: basename(path),
+      profile: {
+        id: rr.secretId || rr.id, name: rr.name, kind: 'ssh',
+        host: rr.host, port: rr.port, user: rr.user, hasPassword: !!rr.secretId
+      }
+    })
+    return
+  }
+  globalSearch({ kind: 'local', path, label: basename(path) })
+}
+
+function globalSearch(scope?: SearchScope): void {
+  if (!scope && !S.state.roots.length && !(S.state.remoteRoots ?? []).length) { openFolder(); return }
+  const where = scope ? `在「${scope.label}」中` : ''
+  const input = el('input', { type: 'text', placeholder: scope ? `在「${scope.label}」中搜索…` : '搜索文件名与内容…', spellcheck: 'false' })
   const list = el('div', { class: 'list' })
-  const stat = el('div', { class: 'empty-row' }, '输入关键词开始搜索')
+  const stat = el('div', { class: 'empty-row' }, `输入关键词开始${where}搜索`)
 
   const flags = { caseSensitive: false, wholeWord: false }
   const btnCase = el('button', { class: 'opt-btn', title: '区分大小写' }, 'Aa')
@@ -1792,6 +1823,26 @@ function globalSearch(): void {
       const key = `${profile.host}:${profile.port ?? 22}:${profile.user ?? 'root'}:${root}`
       if (!targets.has(key)) targets.set(key, { profile, root, label })
     }
+    if (scope) {
+      if (scope.kind === 'remote' && scope.profile) add(scope.profile, scope.path, scope.label)
+      if (!targets.size) return []
+      const groups = await Promise.all(Array.from(targets.values()).map(async (t) => {
+        const res = await invoke<any>('remote.search', {
+          ...remoteTargetForProfile(t.profile), path: t.root, query: q, limit: 60,
+          caseSensitive: flags.caseSensitive
+        }).catch(() => null)
+        return (res?.hits ?? []).map((h: any) => {
+          const base = t.root === '.' ? '.' : t.root.replace(/\/+$/, '')
+          const abs = base === '' ? `/${h.rel}` : `${base}/${h.rel}`
+          return {
+            kind: 'name', remote: true, profile: t.profile, rootName: t.label,
+            path: `ssh://${t.profile.id}${abs}`,
+            abs, rel: h.rel, name: h.name, line: 0, preview: ''
+          }
+        })
+      }))
+      return groups.flat()
+    }
     for (const rr of S.state.remoteRoots ?? []) {
       add({
         id: rr.secretId || rr.id, name: rr.name, kind: 'ssh',
@@ -1826,7 +1877,8 @@ function globalSearch(): void {
   const collect = async (namesOnly: boolean, budget: number) => {
     const q = input.value.trim()
     const all: any[] = []
-    for (const root of S.state.roots) {
+    const roots = scope ? (scope.kind === 'local' ? [scope.path] : []) : S.state.roots
+    for (const root of roots) {
       const res = await invoke<any[]>('fs.search', {
         root, query: q, limit: namesOnly ? 60 : 200,
         caseSensitive: flags.caseSensitive, wholeWord: flags.wholeWord,
@@ -2354,6 +2406,7 @@ async function uploadToRemote(treePath: string): Promise<void> {
 function entryMenu(entry: Entry, ev: MouseEvent): void {
   const items: any[] = []
   if (entry.isDir) {
+    items.push({ label: '在此目录搜索…', icon: 'search', sub: '⌘⇧F', onClick: () => searchInDir(entry.path) })
     items.push({ label: '新建文件', icon: 'file-plus', onClick: () => newFile(entry.path) })
     items.push({ label: '新建文件夹', icon: 'folder-plus', onClick: () => newFolder(entry.path) })
     if (entry.path.startsWith('ssh://')) {
@@ -2435,6 +2488,7 @@ function rootMenu(root: string, ev: MouseEvent): void {
   const gitItems = root.startsWith('ssh://') ? [] : localGitMenuItems(root)
   contextMenu(ev.clientX, ev.clientY, [
     ...gitItems,
+    { label: '在此目录搜索…', icon: 'search', sub: '⌘⇧F', onClick: () => searchInDir(root) },
     { label: '新建文件', icon: 'file-plus', onClick: () => newFile(root) },
     { label: '新建文件夹', icon: 'folder-plus', onClick: () => newFolder(root) },
     ...(root.startsWith('ssh://')
@@ -2690,6 +2744,7 @@ async function boot(): Promise<void> {
   ctx.ui = ui
   ctx.sidebar = sidebar
   ctx.editor = editor
+  ctx.searchDir = searchInDir
   ctx.terminals = terminals
   ctx.aiPanel = aiPanel
   ctx.sync = syncActive

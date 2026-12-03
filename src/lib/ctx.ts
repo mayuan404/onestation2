@@ -12,6 +12,8 @@ export interface AppCtx {
   remotePanels: Map<string, any>
   openTerminal: (profile: any) => void
   openRemote: (profile: any) => void
+  /** 在指定目录里搜索（本地 / 远端路径都行） */
+  searchDir?: (path: string) => void
 }
 
 export const ctx: AppCtx = {
@@ -25,5 +27,6 @@ export const ctx: AppCtx = {
   openFile: async () => {},
   remotePanels: new Map(),
   openTerminal: () => {},
-  openRemote: () => {}
+  openRemote: () => {},
+  searchDir: undefined
 }
