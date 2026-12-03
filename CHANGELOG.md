@@ -1,5 +1,26 @@
 # 更新记录
 
+## 1.0.32
+
+### 修复：远端目录搜索提示「没有可用的连接信息」
+
+1.0.31 的 `searchInDir()` 用 `remoteRoots` 的 `secretId || id` 去匹配 `ssh://<id>` 里的 id。
+但 `secretId` 是**保存密码用的会话 id**，和路径里的 **root id** 是两回事——
+只要这个工作区存过密码，就永远匹配不上，于是哪怕 SSH 已连接也会提示没有连接信息。
+
+- 改为先按 `root.id` 精确匹配，再用 `remoteRootPath(root)` 前缀兜底
+- 顺带修正：传给 `remote.search` 的 `path` 必须是**普通绝对路径**（去掉 `ssh://<id>`），
+  否则远端 `cd ssh://...` 直接失败、结果恒为空
+- 全局搜索里远端 root 的 profile id 也改成 root id（之前用 secretId，带密码的 root 同样搜不到）
+
+实测：右键 `configs` → 在此目录搜索 → 输入 `attack`，返回 5 条命中。
+
+### 修复：设置面板打开后一片空白
+
+分页重构时漏掉了「默认显示第一页」这一步：5 个面板都是 `display:none`，只剩标签和「完成」按钮。
+补回 `showPane('look')` 后恢复。
+
+
 ## 1.0.31
 
 ### 搜索

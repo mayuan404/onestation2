@@ -1730,14 +1730,17 @@ interface SearchScope {
 function searchInDir(path: string): void {
   if (path.startsWith('ssh://')) {
     const id = path.slice('ssh://'.length).split('/')[0]
-    const rr = (S.state.remoteRoots ?? []).find((r) => (r.secretId || r.id) === id)
+    // 子树也允许：用 root 的路径前缀匹配，拿不到 id 时兜底
+    const rr = (S.state.remoteRoots ?? []).find((r) => r.id === id)
+      ?? (S.state.remoteRoots ?? []).find((r) => path === remoteRootPath(r) || path.startsWith(remoteRootPath(r) + '/'))
     if (!rr) { toast('这个远端目录没有可用的连接信息'); return }
     globalSearch({
       kind: 'remote',
       path,
       label: basename(path),
       profile: {
-        id: rr.secretId || rr.id, name: rr.name, kind: 'ssh',
+        // id 必须是 remote.register 时用的 root id；密码会话 id 只放在 hasPassword 的 secretId 里
+        id: rr.id, name: rr.name, kind: 'ssh',
         host: rr.host, port: rr.port, user: rr.user, hasPassword: !!rr.secretId
       }
     })
@@ -1827,12 +1830,14 @@ function globalSearch(scope?: SearchScope): void {
       if (scope.kind === 'remote' && scope.profile) add(scope.profile, scope.path, scope.label)
       if (!targets.size) return []
       const groups = await Promise.all(Array.from(targets.values()).map(async (t) => {
+        // 传给远端的是普通绝对路径（去掉 ssh://<id> 前缀），否则 cd 会失败
+        const absRoot = t.root.replace(/^ssh:\/\/[^/]+/, '') || '/'
         const res = await invoke<any>('remote.search', {
-          ...remoteTargetForProfile(t.profile), path: t.root, query: q, limit: 60,
+          ...remoteTargetForProfile(t.profile), path: absRoot, query: q, limit: 60,
           caseSensitive: flags.caseSensitive
         }).catch(() => null)
         return (res?.hits ?? []).map((h: any) => {
-          const base = t.root === '.' ? '.' : t.root.replace(/\/+$/, '')
+          const base = absRoot === '.' ? '.' : absRoot.replace(/\/+$/, '')
           const abs = base === '' ? `/${h.rel}` : `${base}/${h.rel}`
           return {
             kind: 'name', remote: true, profile: t.profile, rootName: t.label,
@@ -1845,7 +1850,7 @@ function globalSearch(scope?: SearchScope): void {
     }
     for (const rr of S.state.remoteRoots ?? []) {
       add({
-        id: rr.secretId || rr.id, name: rr.name, kind: 'ssh',
+        id: rr.id, name: rr.name, kind: 'ssh',
         host: rr.host, port: rr.port, user: rr.user,
         hasPassword: !!rr.secretId
       }, rr.path, rr.name)

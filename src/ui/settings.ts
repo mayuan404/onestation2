@@ -291,6 +291,7 @@ export function openSettings(): void {
     keysBtn.addEventListener('click', () => { close(); openShortcuts() })
     row('快捷键', '所有可用的键盘组合', keysBtn)
 
+    showPane('look')
     const done = el('button', { class: 'primary' }, '完成')
     done.addEventListener('click', () => close())
     body.append(el('div', { class: 'sheet-actions' }, done))
