@@ -849,6 +849,9 @@ function disableSplit(): void {
   s.splitFocus = 'left'
   leftPaneDocId = ''
   rightPaneDocId = ''
+  // 分屏期间主编辑器显示的是左栏文档，而 activeId 可能指向右栏；
+  // 这里清掉缓存，让 syncActive 把编辑器切回当前标签对应的文档
+  editorDocId = null
   S.saveSettings()
   ui.splitPane.style.display = 'none'
   ui.splitDivider.style.display = 'none'
@@ -902,6 +905,7 @@ function renderSplitMode(): boolean {
   ui.splitPane.style.display = 'flex'
   leftPaneDocId = left.id
   rightPaneDocId = right.id
+  editorDocId = left.id
   editor?.setDoc(left)
   editor2?.setDoc(right)
   ui.editorHost2.style.display = ''

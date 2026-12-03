@@ -1,5 +1,26 @@
 # 更新记录
 
+## 1.0.33
+
+### 修复：关闭分屏后，标签和内容错位
+
+复现：左栏 `attack_transitions.yaml`、右栏 `attack_graph.yaml` → 关闭分屏 →
+标签停在 `attack_graph.yaml`，正文却还是 `attack_transitions` 的内容。
+
+原因在 `editorDocId` 这个缓存上：
+
+- 分屏渲染时主编辑器被 `setDoc(左栏文档)` 了，但 `editorDocId` 仍停留在旧值（右栏文档）
+- 关闭分屏后 `syncActive()` 判断「编辑器里已经是当前文档」，于是**跳过了 setDoc**
+  → 标签是右栏文档、内容还是左栏的
+
+改法：
+
+- `renderSplitMode()` 里同步更新 `editorDocId = 左栏文档 id`
+- `disableSplit()` 清空 `editorDocId`，强制 `syncActive()` 重新把编辑器切到当前标签的文档
+
+实测：关闭分屏后 active 标签 = `CHANGELOG.md`，正文首行 = `# 更新记录`（内容与标签一致）。
+
+
 ## 1.0.32
 
 ### 修复：远端目录搜索提示「没有可用的连接信息」

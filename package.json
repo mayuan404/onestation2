@@ -1,7 +1,7 @@
 {
   "name": "onestation2",
   "private": true,
-  "version": "1.0.32",
+  "version": "1.0.33",
   "type": "module",
   "description": "onestation2 — all-in-one local workstation for macOS (documents, files, terminal, remote repos)",
   "scripts": {
