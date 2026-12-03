@@ -11,7 +11,7 @@ enum Office {
     ]
 
     static let cacheDir: String = {
-        let d = NSTemporaryDirectory() + "betternotebook/office"
+        let d = NSTemporaryDirectory() + "onestation2/office"
         try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
         return d
     }()
@@ -35,7 +35,7 @@ enum Office {
 
         // 自己调 QLThumbnailGenerator 在部分 Office 文档上拿不到图，
         // 直接用系统的 qlmanage 生成，行为与访达一致。
-        let tmpDir = NSTemporaryDirectory() + "betternotebook/ql-\(UUID().uuidString)"
+        let tmpDir = NSTemporaryDirectory() + "onestation2/ql-\(UUID().uuidString)"
         try? fm.createDirectory(atPath: tmpDir, withIntermediateDirectories: true)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/qlmanage")

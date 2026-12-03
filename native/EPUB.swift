@@ -16,7 +16,7 @@ enum EPUBService {
     }
 
     private static func err(_ m: String) -> NSError {
-        NSError(domain: "betternotebook", code: 400, userInfo: [NSLocalizedDescriptionKey: m])
+        NSError(domain: "onestation2", code: 400, userInfo: [NSLocalizedDescriptionKey: m])
     }
 
     private static func extract(_ path: String, to root: String) throws {

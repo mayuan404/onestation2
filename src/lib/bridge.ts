@@ -11,7 +11,33 @@ let seq = 0
 const listeners = new Map<string, Set<(payload: any) => void>>()
 
 // macOS: WKWebView message handler；Windows: WebView2 postMessage
-const wkHandler = (window as any).webkit?.messageHandlers?.betternotebook
+// 一次性迁移：旧 scheme（betternotebook://local）的 localStorage 由原生层读出来交给我们，
+// 写到新 origin（onestation2://local）后再刷新一次页面。
+;(window as any).__onestation2ImportLegacy = (raw: string) => {
+  try {
+    const data = JSON.parse(raw || '{}') as Record<string, string>
+    let changed = false
+    for (const [k, v] of Object.entries(data)) {
+      const nk = k.replace(/betternotebook/g, 'onestation2')
+      const prev = localStorage.getItem(nk)
+      if (!prev) { localStorage.setItem(nk, v); changed = true; continue }
+      // 新 origin 可能已经被“空设置”占位了：设置项按 roots 数量取更全的那份
+      if (nk.endsWith('.settings.v1')) {
+        try {
+          const a = JSON.parse(prev) as any
+          const b = JSON.parse(v) as any
+          if ((a?.roots?.length ?? 0) < (b?.roots?.length ?? 0)) {
+            localStorage.setItem(nk, v)
+            changed = true
+          }
+        } catch {}
+      }
+    }
+    if (changed) location.reload()
+  } catch {}
+}
+
+const wkHandler = (window as any).webkit?.messageHandlers?.onestation2
 const webview2 = (window as any).chrome?.webview
 const hasNative = typeof wkHandler !== 'undefined' || typeof webview2 !== 'undefined'
 
@@ -28,9 +54,9 @@ const settle = (msg: BetterNoteBookReply) => {
   }
 }
 
-;(window as any).__betternotebookReply = settle
+;(window as any).__onestation2Reply = settle
 
-;(window as any).__betternotebookEvent = (msg: { name: string; payload: any }) => {
+;(window as any).__onestation2Event = (msg: { name: string; payload: any }) => {
   const set = listeners.get(msg.name)
   if (set) set.forEach((fn) => fn(msg.payload))
 }
@@ -81,5 +107,5 @@ export function fileURL(path: string): string {
     const token = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
     return `${location.origin}/__file/${token}`
   }
-  return 'betternotebook://file' + path.split('/').map((seg, i) => (i === 0 ? '' : encodeURIComponent(seg))).join('/')
+  return 'onestation2://file' + path.split('/').map((seg, i) => (i === 0 ? '' : encodeURIComponent(seg))).join('/')
 }

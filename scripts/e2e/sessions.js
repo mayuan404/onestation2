@@ -1,6 +1,6 @@
 // SSH 会话 / 远程工作区 菜单（拆分后回归）
 (async () => {
-  const L = (x) => window.__betternotebook.log('E2E ' + x);
+  const L = (x) => window.__onestation2.log('E2E ' + x);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const q = (s) => document.querySelector(s);
   const qa = (s) => Array.from(document.querySelectorAll(s));

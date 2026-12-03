@@ -1,6 +1,6 @@
 // 远端图片 → 可放进 <img src> 的地址。
 //
-// betternotebook://file 只服务本机路径（AllowedRoots 白名单），ssh:// 拼出来的
+// onestation2://file 只服务本机路径（AllowedRoots 白名单），ssh:// 拼出来的
 // 地址会被挡成 403（日志里的 `SCHEME 403 //r<rootId>/...`）。所以远端图片先
 // 用现成的 remote.download 拉到系统临时目录（两端白名单里都包含临时目录），
 // 再交给同一个 scheme 去渲染。

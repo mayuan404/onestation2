@@ -13,7 +13,7 @@ final class PTYSession {
     private var source: DispatchSourceRead?
     private var buffer = Data()
     private var flushScheduled = false
-    private let queue = DispatchQueue(label: "betternotebook.pty", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "onestation2.pty", qos: .userInteractive)
     private var closed = false
     private var askpass: Askpass?
 

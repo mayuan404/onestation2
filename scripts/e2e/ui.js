@@ -1,6 +1,6 @@
 // 终端搜索 + 树多选
 (async () => {
-  const L = (x) => window.__betternotebook.log('E2E ' + x);
+  const L = (x) => window.__onestation2.log('E2E ' + x);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const q = (s) => document.querySelector(s);
   const qa = (s) => Array.from(document.querySelectorAll(s));
@@ -8,9 +8,9 @@
   const check = (n, ok) => { ok ? pass++ : fail++; L((ok ? 'PASS ' : 'FAIL ') + n) }
   try {
     await sleep(1500);
-    window.__betternotebook.openTerm('local');
+    window.__onestation2.openTerm('local');
     await sleep(2200);
-    window.__betternotebook.termInput('echo SEARCHME\n');
+    window.__onestation2.termInput('echo SEARCHME\n');
     await sleep(1200);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true }));
     await sleep(400);

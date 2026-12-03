@@ -12,7 +12,7 @@ enum Checker {
 
     static func check(path: String, text: String) -> [[String: Any]] {
         let ext = (path as NSString).pathExtension.lowercased()
-        let tmpDir = NSTemporaryDirectory() + "betternotebook/check"
+        let tmpDir = NSTemporaryDirectory() + "onestation2/check"
         try? FileManager.default.createDirectory(atPath: tmpDir, withIntermediateDirectories: true)
         let tmp = tmpDir + "/check-\(abs(path.hashValue))-\(UInt32.random(in: 0...UInt32.max)).\(ext.isEmpty ? "txt" : ext)"
 

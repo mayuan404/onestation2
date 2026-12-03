@@ -1,5 +1,33 @@
 # 更新记录
 
+## 2.0.0
+
+### 移除星图（Cosmos）
+
+星图从产品里彻底拿掉：前端入口/标签/iframe/CSS、后端 `CosmosServer`（node 子进程）、
+`cosmos.ensure`/`cosmos.stop` 接口、`betternotebook://cosmos` 代理、`native/cosmos` 资源目录与构建拷贝全部删除。
+`⌘⇧S` 不再绑定任何功能。
+
+### 项目标识统一为 onestation2
+
+不再沿用历史名 betternotebook：
+
+- bundle id：`app.onestation2`
+- 自定义 scheme：`onestation2://`（local / file 两种 host 不变）
+- JS 桥：`window.webkit.messageHandlers.onestation2`、`__onestation2` / `__onestation2Reply` / `__onestation2Event`
+- NSError domain、临时目录、DispatchQueue 标签、日志默认路径等全部改为 onestation2
+- localStorage 设置键：`onestation2.settings.v1`（读取时兼容旧键）
+
+**一次性迁移**（首次启动自动执行，完成后写 `.legacy-origin-migrated` 标记）：
+
+- 旧 bundle id 的 WebKit / HTTPStorages / Caches / Preferences / SavedState 搬到新 id
+- 旧 scheme（`betternotebook://local`）的 localStorage 通过隐藏 WebView 导出，写入新 origin
+- 更老的 `app.betternotebook.editor*` 缓存移进废纸篓
+
+注意：加密文件里的校验串 `betternotebook-vault-v1` 保持不变，否则历史加密文件将无法解密；
+CHANGELOG/RELEASE 等历史文档保留旧名作为记录。
+
+
 ## 1.0.36
 
 ### 星图（Cosmos）内存：闲置几分钟自动关掉后端

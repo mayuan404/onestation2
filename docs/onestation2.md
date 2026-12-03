@@ -9,17 +9,31 @@
 
 ## 隔离清单
 
+本副本已经把自己的标识统一成 onestation2（不再沿用历史名 `betternotebook`）：
+
 | 项 | 线上原版 OneStation | 本副本 onestation2 |
 |---|---|---|
-| bundle id | `app.betternotebook.editor` | `app.betternotebook.onestation2` |
+| bundle id | 由 OneStation 自己维护 | `app.onestation2` |
 | 产物 | `/Applications/onestation2.app` | `build/onestation2.app`（不会自动装到 /Applications） |
 | 支持目录 | `~/Library/Application Support/SuperWorkStation` | `~/Library/Application Support/onestation2` |
 | 日志 | `~/Library/Logs/SuperWorkStation.log` | `~/Library/Logs/onestation2.log` |
 | 缓存 | `~/Library/Caches/SuperWorkStation` | `~/Library/Caches/onestation2` |
-| WebKit 数据 | `~/Library/WebKit/app.betternotebook.editor` | `~/Library/WebKit/app.betternotebook.onestation2` |
+| WebKit 数据 | 由 OneStation 自己维护 | `~/Library/WebKit/app.onestation2` |
 | 窗口位置记忆 | `SuperWorkStationMainWindow` | `onestation2MainWindow` |
 
 启动时只读写自己的目录，绝不会去搬线上那份 `SuperWorkStation`。
+
+### 从旧标识升级
+
+旧版本的 bundle id 是 `app.betternotebook.onestation2`、自定义 scheme 是 `betternotebook://`。
+首次启动新版本时会自动做一次性迁移（见 `migrateLegacyIdentity()` / `LegacyOriginImporter`）：
+
+- 把 `~/Library/WebKit/app.betternotebook.onestation2` 等目录搬到新 id 下
+- 用隐藏 WebView 打开旧 scheme 的导出页，把旧 origin 的 localStorage（工作区、会话、主题等）写到新 origin
+- 更老的 `app.betternotebook.editor*` 缓存目录移进废纸篓
+- 迁移完成后写 `~/Library/Application Support/onestation2/.legacy-origin-migrated` 标记，不再重复执行
+
+注意：加密文件内部的校验串 `betternotebook-vault-v1` **保持不改**，否则历史加密文件会解不开。
 
 ## 构建
 
@@ -44,7 +58,7 @@ open build/onestation2.app
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/onestation2.app
   mdimport /Applications/onestation2.app
   ```
-  之后 `mdfind "kMDItemCFBundleIdentifier == 'app.betternotebook.onestation2'"` 只应返回 `/Applications` 这一份。
+  之后 `mdfind "kMDItemCFBundleIdentifier == 'app.onestation2'"` 只应返回 `/Applications` 这一份。
 
 ## Rust core
 

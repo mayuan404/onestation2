@@ -112,7 +112,7 @@ enum Crypto {
 
     static func open(_ blob: Data, key: SymmetricKey) throws -> Data {
         guard blob.count > 5 + 12 + 16, blob.prefix(5) == Data("BNBK1".utf8) else {
-            throw NSError(domain: "betternotebook", code: 1,
+            throw NSError(domain: "onestation2", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "不是有效的加密文件"])
         }
         let nonceData = blob.subdata(in: 5..<17)
@@ -194,7 +194,7 @@ enum FS {
 
     static func list(_ path: String) throws -> [[String: Any]] {
         if isVaultRoot(path) && !VaultStore.shared.isUnlocked(path) {
-            throw NSError(domain: "betternotebook", code: 8,
+            throw NSError(domain: "onestation2", code: 8,
                           userInfo: [NSLocalizedDescriptionKey: "目录已锁定，请先解锁"])
         }
         let containingVault = isVaultRoot(path) ? path : vaultRoot(for: path)
@@ -274,7 +274,7 @@ enum FS {
 
     static func read(path: String, maxBytes: Int = 24 * 1024 * 1024) throws -> [String: Any] {
         guard fm.fileExists(atPath: path) else {
-            throw NSError(domain: "betternotebook", code: 2,
+            throw NSError(domain: "onestation2", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "文件不存在"])
         }
         let attrs = attributes(path) ?? [:]
@@ -290,17 +290,17 @@ enum FS {
             } else if FileVaultKeys.shared.key(for: path) != nil {
                 data = try FileVault.decrypt(path: path)
             } else if FileVault.isFileVault(path) {
-                throw NSError(domain: "betternotebook", code: 3,
+                throw NSError(domain: "onestation2", code: 3,
                               userInfo: [NSLocalizedDescriptionKey: "该文件已加密，请先解锁"])
             } else {
-                throw NSError(domain: "betternotebook", code: 3,
+                throw NSError(domain: "onestation2", code: 3,
                               userInfo: [NSLocalizedDescriptionKey: "该文件已加密，请先解锁所在目录"])
             }
         } else {
             if size > maxBytes {
                 // 大文件不再直接报错：只读前面一段，让用户能看结构（由前端弹窗告知已截断）
                 guard let fh = FileHandle(forReadingAtPath: path) else {
-                    throw NSError(domain: "betternotebook", code: 2,
+                    throw NSError(domain: "onestation2", code: 2,
                                   userInfo: [NSLocalizedDescriptionKey: "文件不存在"])
                 }
                 data = fh.readData(ofLength: maxBytes)
@@ -343,14 +343,14 @@ enum FS {
         if path.hasSuffix(vaultEncSuffix) {
             if let root = vaultRoot(for: path) {
                 guard let key = VaultStore.shared.key(for: root) else {
-                    throw NSError(domain: "betternotebook", code: 3,
+                    throw NSError(domain: "onestation2", code: 3,
                                   userInfo: [NSLocalizedDescriptionKey: "目录已锁定"])
                 }
                 data = try Crypto.seal(data, key: key)
             } else if FileVaultKeys.shared.key(for: path) != nil {
                 data = try FileVault.sealForWrite(path: path, text: text)
             } else {
-                throw NSError(domain: "betternotebook", code: 3,
+                throw NSError(domain: "onestation2", code: 3,
                               userInfo: [NSLocalizedDescriptionKey: "该文件已加密，请先解锁"])
             }
         }
@@ -364,7 +364,7 @@ enum FS {
     static func createVault(at root: String, password: String, convert: Bool) throws {
         try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
         if isVaultRoot(root) {
-            throw NSError(domain: "betternotebook", code: 7,
+            throw NSError(domain: "onestation2", code: 7,
                           userInfo: [NSLocalizedDescriptionKey: "该文件夹已是加密目录"])
         }
         let salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
@@ -400,7 +400,7 @@ enum FS {
     static func removeVault(root: String, password: String) throws {
         try unlock(root: root, password: password)
         guard let key = VaultStore.shared.key(for: root) else {
-            throw NSError(domain: "betternotebook", code: 9,
+            throw NSError(domain: "onestation2", code: 9,
                           userInfo: [NSLocalizedDescriptionKey: "解锁失败"])
         }
         let fm = FileManager.default
@@ -423,17 +423,17 @@ enum FS {
 
     static func unlock(root: String, password: String) throws {
         guard let h = readVaultHeader(root), let salt = unb64(h.salt), let check = unb64(h.check) else {
-            throw NSError(domain: "betternotebook", code: 5,
+            throw NSError(domain: "onestation2", code: 5,
                           userInfo: [NSLocalizedDescriptionKey: "不是有效的加密目录"])
         }
         let key = Crypto.deriveKey(password: password, salt: salt, iterations: h.iter)
         let plain: Data
         do { plain = try Crypto.open(check, key: key) } catch {
-            throw NSError(domain: "betternotebook", code: 6,
+            throw NSError(domain: "onestation2", code: 6,
                           userInfo: [NSLocalizedDescriptionKey: "密码错误"])
         }
         guard plain == Data("betternotebook-vault-v1".utf8) else {
-            throw NSError(domain: "betternotebook", code: 6,
+            throw NSError(domain: "onestation2", code: 6,
                           userInfo: [NSLocalizedDescriptionKey: "密码错误"])
         }
         VaultStore.shared.setKey(key, for: root)
@@ -478,7 +478,7 @@ final class FileWatcher {
     private let onChange: ([String]) -> Void
     /// FSEvents 回调只在这条串行队列上跑；释放前在同一队列上同步停流，
     /// 避免回调拿着已释放的 self（passUnretained）。
-    private let queue = DispatchQueue(label: "betternotebook.fsevents")
+    private let queue = DispatchQueue(label: "onestation2.fsevents")
     private let queueKey = DispatchSpecificKey<Bool>()
     private var stopped = false
     /// FSEvents 给的是解析过符号链接的路径（/tmp → /private/tmp），
@@ -587,13 +587,13 @@ final class Bridge: NSObject, WKScriptMessageHandler {
             }
             let payload: [String: Any] = ["id": id, "ok": errMsg == nil, "result": result,
                                           "error": errMsg ?? NSNull()]
-            let js = "window.__betternotebookReply(\(jsonString(payload)))"
+            let js = "window.__onestation2Reply(\(jsonString(payload)))"
             DispatchQueue.main.async { self?.webView?.evaluateJavaScript(js, completionHandler: nil) }
         }
     }
 
     func emit(_ name: String, _ payload: Any) {
-        let js = "window.__betternotebookEvent(\(jsonString(["name": name, "payload": payload])))"
+        let js = "window.__onestation2Event(\(jsonString(["name": name, "payload": payload])))"
         DispatchQueue.main.async { self.webView?.evaluateJavaScript(js, completionHandler: nil) }
     }
 
@@ -619,113 +619,6 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     var watchedRoots: [String] { Array(watchers.keys).sorted() }
 }
 
-// MARK: - 星图（Local Cosmos）
-
-/// 按需拉起星图服务：一个 node 子进程，端口交给系统分配。
-/// 工作区目录变化时不用重启，前端把 roots 拼进 iframe 的 URL 即可。
-final class CosmosServer {
-    static let shared = CosmosServer()
-    final class TextBuffer { var value = "" }
-
-    private(set) var process: Process?
-    private(set) var port: Int?
-    private var starting = false
-    private var ready: [(Int) -> Void] = []
-
-    private func nodeBinary() -> String? {
-        for p in ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node", "/opt/local/bin/node"]
-        where FileManager.default.isExecutableFile(atPath: p) {
-            return p
-        }
-        let probe = Process()
-        probe.executableURL = URL(fileURLWithPath: "/bin/sh")
-        probe.arguments = ["-lc", "command -v node"]
-        let pipe = Pipe()
-        probe.standardOutput = pipe
-        probe.standardError = FileHandle.nullDevice
-        guard (try? probe.run()) != nil else { return nil }
-        probe.waitUntilExit()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let path = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return FileManager.default.isExecutableFile(atPath: path) ? path : nil
-    }
-
-    func ensure(_ onReady: @escaping (Int) -> Void) {
-        if let p = port, process?.isRunning == true { onReady(p); return }
-        ready.append(onReady)
-        guard !starting else { return }
-        start()
-    }
-
-    private func start() {
-        guard let node = nodeBinary() else { NSLog("cosmos: 找不到 node"); drain(); return }
-        guard let res = Bundle.main.resourceURL?.appendingPathComponent("cosmos") else { drain(); return }
-        let script = res.appendingPathComponent("server.js")
-        guard FileManager.default.fileExists(atPath: script.path) else {
-            NSLog("cosmos: 缺少 server.js")
-            drain()
-            return
-        }
-
-        starting = true
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: node)
-        p.arguments = [script.path]
-        p.currentDirectoryURL = res
-
-        var env = ProcessInfo.processInfo.environment
-        env["PORT"] = "0"
-        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        let cache = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Caches/onestation2/cosmos")
-        try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
-        env["COSMOS_CACHE"] = cache.path
-        p.environment = env
-
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-
-        let buf = TextBuffer()
-        out.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            if data.isEmpty { return }
-            guard let chunk = String(data: data, encoding: .utf8) else { return }
-            buf.value += chunk
-            guard let r = buf.value.range(of: "COSMOS_PORT=") else { return }
-            let digits = buf.value[r.upperBound...].prefix(while: { $0.isNumber })
-            guard let found = Int(digits), found > 0 else { return }
-            out.fileHandleForReading.readabilityHandler = nil
-            self?.port = found
-            self?.starting = false
-            DispatchQueue.main.async { self?.drain() }
-        }
-
-        do {
-            try p.run()
-            process = p
-        } catch {
-            NSLog("cosmos: 启动失败 %@", error.localizedDescription)
-            starting = false
-            drain()
-        }
-    }
-
-    private func drain() {
-        let list = ready
-        ready.removeAll()
-        guard let p = port else { return }
-        for fn in list { fn(p) }
-    }
-
-    func stop() {
-        process?.terminate()
-        process = nil
-        port = nil
-        starting = false
-        ready.removeAll()
-    }
-}
 
 // MARK: - 内核路由判定
 
@@ -749,7 +642,7 @@ func coreEligible(_ method: String, _ params: [String: Any]) -> (eligible: Bool,
 
 final class API {
     static let shared = API()
-    static let logQueue = DispatchQueue(label: "app.betternotebook.log")
+    static let logQueue = DispatchQueue(label: "app.onestation2.log")
     private var dragMonitor: Any?
 
     private func beginDrag() {
@@ -821,21 +714,8 @@ final class API {
                     "coreAvailable": CoreBridge.shared.available,
                     "coreMethods": Array(coreMethods).sorted()]
 
-        case "cosmos.ensure":
-            if let p = CosmosServer.shared.port {
-                return ["port": p]
-            }
-            CosmosServer.shared.ensure { [weak self] port in
-                self?.bridge?.emit("cosmos.ready", ["port": port])
-            }
-            return ["port": NSNull(), "starting": true]
-
-        case "cosmos.stop":
-            CosmosServer.shared.stop()
-            return ["ok": true]
-
         case "dev.snapshot":
-            let path = params["path"] as? String ?? "/tmp/betternotebook-snap.png"
+            let path = params["path"] as? String ?? "/tmp/onestation2-snap.png"
             DispatchQueue.main.async {
                 guard let wv = self.bridge?.webView else { return }
                 let cfg = WKSnapshotConfiguration()
@@ -1430,7 +1310,7 @@ final class API {
     }
 
     private func err(_ msg: String) -> NSError {
-        NSError(domain: "betternotebook", code: 100, userInfo: [NSLocalizedDescriptionKey: msg])
+        NSError(domain: "onestation2", code: 100, userInfo: [NSLocalizedDescriptionKey: msg])
     }
 
     private func onMain<T>(_ block: () -> T) -> T {
@@ -1473,7 +1353,7 @@ extension FS {
 
 // MARK: - URL scheme handler
 
-/// 网页能通过 betternotebook://file 读到的目录白名单，避免被笔记内容当成任意文件读取通道。
+/// 网页能通过 onestation2://file 读到的目录白名单，避免被笔记内容当成任意文件读取通道。
 enum AllowedRoots {
     private static var roots: [String] = ["/tmp", NSHomeDirectory() + "/Library/Caches/onestation2"]
     private static let lock = NSLock()
@@ -1487,7 +1367,7 @@ enum AllowedRoots {
     static func guardWrite(_ path: String) throws {
         let p = (path as NSString).standardizingPath
         guard allows(p) else {
-            throw NSError(domain: "betternotebook", code: 403,
+            throw NSError(domain: "onestation2", code: 403,
                           userInfo: [NSLocalizedDescriptionKey: "该位置未授权写入：在「打开」对话框里选择过这个目录后才能修改"])
         }
     }
@@ -1526,13 +1406,6 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url else { return }
         let host = url.host ?? ""
-
-        // 星图：整个页面由本地 node 服务提供，这里做一次透明代理。
-        // 走同一个自定义 scheme 是为了让它和主页面同源，否则 WebKit 会拦掉 http 子框架。
-        if host == "cosmos" {
-            proxyCosmos(url, urlSchemeTask)
-            return
-        }
 
         var fileURL: URL?
         var logicalExt = ""
@@ -1623,46 +1496,6 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
 
     /// 预览用：加密文件在内存里解密后返回，未解锁则失败。
-    private func proxyCosmos(_ url: URL, _ task: WKURLSchemeTask) {
-        guard let port = CosmosServer.shared.port,
-              var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            let resp = HTTPURLResponse(url: url, statusCode: 503, httpVersion: "HTTP/1.1", headerFields: nil)!
-            task.didReceive(resp)
-            task.didFinish()
-            return
-        }
-        comps.scheme = "http"
-        comps.host = "127.0.0.1"
-        comps.port = port
-        guard let target = comps.url else {
-            task.didFailWithError(NSError(domain: "cosmos", code: -1))
-            return
-        }
-        var req = URLRequest(url: target)
-        req.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        URLSession.shared.dataTask(with: req) { data, response, error in
-            if let error {
-                task.didFailWithError(error)
-                return
-            }
-            guard let http = response as? HTTPURLResponse else {
-                task.didFailWithError(NSError(domain: "cosmos", code: -2))
-                return
-            }
-            var headers: [String: String] = [:]
-            for (k, v) in http.allHeaderFields {
-                guard let key = k as? String, let val = v as? String else { continue }
-                // URLSession 已经解压过，留着这两个头会让 WebKit 再解一次
-                let lower = key.lowercased()
-                if lower == "content-encoding" || lower == "content-length" { continue }
-                headers[key] = val
-            }
-            let resp = HTTPURLResponse(url: url, statusCode: http.statusCode, httpVersion: "HTTP/1.1", headerFields: headers)!
-            task.didReceive(resp)
-            if let data { task.didReceive(data) }
-            task.didFinish()
-        }.resume()
-    }
 
     static func decrypt(_ path: String) -> Data? {
         if let root = FS.vaultRoot(for: path), let key = VaultStore.shared.key(for: root) {
@@ -1706,22 +1539,117 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
 
 // MARK: - App
 
+/// 一次性 localStorage 迁移：旧 scheme（betternotebook://local）和新 scheme（onestation2://local）
+/// 在 WebKit 里是两个 origin，localStorage 不互通。这里用一个隐藏 WebView 打开旧 origin 的
+/// 导出页，把数据交给主界面再写进新 origin。整个旧 scheme 只在这个迁移里出现。
+final class LegacyOriginImporter: NSObject, WKScriptMessageHandler {
+    static let shared = LegacyOriginImporter()
+    private var target: WKWebView?
+    private var holder: WKWebView?
+    private var finished = false
+
+    private var markerURL: URL {
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/onestation2")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent(".legacy-origin-migrated")
+    }
+
+    func run(webRoot: URL, target: WKWebView) {
+        if FileManager.default.fileExists(atPath: markerURL.path) { return }
+        self.target = target
+        let cfg = WKWebViewConfiguration()
+        cfg.setURLSchemeHandler(SchemeHandler(webRoot: webRoot), forURLScheme: "betternotebook")
+        cfg.userContentController.add(self, name: "legacyExport")
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        holder = wv
+        wv.load(URLRequest(url: URL(string: "betternotebook://local/legacy-export.html")!))
+        // 超时兜底：旧 origin 没数据时页面也可能不回调
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8.0) { [weak self] in
+            self?.finish(nil)
+        }
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "legacyExport" else { return }
+        let raw = message.body as? String ?? ""
+        appLog("LEGACY got bytes=\(raw.count)")
+        finish(raw)
+    }
+
+    private func finish(_ raw: String?) {
+        guard !finished else { return }
+        finished = true
+        defer {
+            try? Data().write(to: markerURL)
+            holder = nil
+            target = nil
+        }
+        guard let raw, !raw.isEmpty, raw != "{}", let target else { return }
+        let js = "window.__onestation2ImportLegacy(\(jsonString(raw)))"
+        target.evaluateJavaScript(js) { _, err in
+            if let err { NSLog("legacy import failed: %@", String(describing: err)) }
+        }
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate {
     var window: NSWindow!
     var webView: WKWebView!
     var bridge = Bridge()
 
+    /// 一次性迁移：把旧 bundle id（app.betternotebook.*）下的 WebKit 数据搬到新 id 下，
+    /// 这样升级后标签页、登录态、设置都还在；更老的 editor 残留目录移到废纸篓。
+    /// 旧的 id 字符串只在这里出现，等所有用户升级完成后可以删掉这段。
+    private func migrateLegacyIdentity() {
+        let fm = FileManager.default
+        let lib = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library")
+        let pairs: [(String, String)] = [
+            ("WebKit/app.betternotebook.onestation2", "WebKit/app.onestation2"),
+            ("HTTPStorages/app.betternotebook.onestation2", "HTTPStorages/app.onestation2"),
+            ("Caches/app.betternotebook.onestation2", "Caches/app.onestation2"),
+            ("Saved Application State/app.betternotebook.onestation2.savedState", "Saved Application State/app.onestation2.savedState")
+        ]
+        for (old, new) in pairs {
+            let o = lib.appendingPathComponent(old)
+            let n = lib.appendingPathComponent(new)
+            guard fm.fileExists(atPath: o.path), !fm.fileExists(atPath: n.path) else { continue }
+            try? fm.moveItem(at: o, to: n)
+        }
+        let prefOld = lib.appendingPathComponent("Preferences/app.betternotebook.onestation2.plist")
+        let prefNew = lib.appendingPathComponent("Preferences/app.onestation2.plist")
+        if fm.fileExists(atPath: prefOld.path), !fm.fileExists(atPath: prefNew.path) {
+            try? fm.copyItem(at: prefOld, to: prefNew)
+        }
+        // 更老的 editor 残留（旧名字时期的 WebKit/Caches）——直接丢废纸篓，不再留着占空间
+        let trash = fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
+        let legacy = [
+            "WebKit/app.betternotebook.editor",
+            "HTTPStorages/app.betternotebook.editor",
+            "Caches/app.betternotebook.editor",
+            "Caches/app.betternotebook.editor.v2"
+        ]
+        for rel in legacy {
+            let src = lib.appendingPathComponent(rel)
+            guard fm.fileExists(atPath: src.path) else { continue }
+            let dst = trash.appendingPathComponent((rel as NSString).lastPathComponent + "-legacy")
+            try? fm.removeItem(at: dst)
+            try? fm.moveItem(at: src, to: dst)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        migrateLegacyIdentity()
         let webRoot = Bundle.main.resourceURL?.appendingPathComponent("web")
             ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("web")
 
         CoreBridge.shared.startIfEnabled()
 
         let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(SchemeHandler(webRoot: webRoot), forURLScheme: "betternotebook")
+        config.setURLSchemeHandler(SchemeHandler(webRoot: webRoot), forURLScheme: "onestation2")
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         let ucc = WKUserContentController()
-        ucc.add(bridge, name: "betternotebook")
+        ucc.add(bridge, name: "onestation2")
         config.userContentController = ucc
 
         let rect = NSRect(x: 0, y: 0, width: 1180, height: 780)
@@ -1758,8 +1686,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         bridge.emit("ready", ["": ""])
         API.shared.bridge = bridge
 
-        let base = ProcessInfo.processInfo.environment["BNB_DEV_URL"] ?? "betternotebook://local/index.html"
+        let base = ProcessInfo.processInfo.environment["BNB_DEV_URL"] ?? "onestation2://local/index.html"
         if let url = URL(string: base) { webView.load(URLRequest(url: url)) }
+
+        // 旧 origin 的 localStorage 迁移（只跑一次，靠 marker 文件）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, let wv = self.webView else { return }
+            LegacyOriginImporter.shared.run(webRoot: webRoot, target: wv)
+        }
 
         let restored = window.setFrameUsingName("onestation2MainWindow")
         window.setFrameAutosaveName("onestation2MainWindow")
@@ -1798,7 +1732,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
 
     func applicationWillTerminate(_ notification: Notification) {
-        CosmosServer.shared.stop()
         CoreBridge.shared.stop()
     }
 

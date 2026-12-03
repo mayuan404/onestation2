@@ -129,7 +129,7 @@ const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAA
 md.renderer.rules.image = (tokens, idx, options, env) => {
   const token = tokens[idx]
   const src = String(token.attrGet('src') || '')
-  if (!/^(https?:|data:|blob:|betternotebook:)/i.test(src)) {
+  if (!/^(https?:|data:|blob:|onestation2:)/i.test(src)) {
     const base = String((env as any).basePath || '/')
     if (base.startsWith('ssh://')) {
       // 远端文档：本地 scheme 读不到，先记下相对路径，渲染完再异步换成真实地址
@@ -689,7 +689,7 @@ function renderOffice(doc: Doc): HTMLElement {
 /* ---------------- rich ---------------- */
 
 function renderHTML(doc: Doc): HTMLElement {
-  // 远端（ssh://）文档没有本地文件：betternotebook://file 只服务本机路径，早先会把
+  // 远端（ssh://）文档没有本地文件：onestation2://file 只服务本机路径，早先会把
   // ssh:// 拼成 // 开头的路径，被 AllowedRoots 挡成 403（日志里那串 SCHEME 403）。
   // 远端改用已读到的正文做 blob，本地仍走自定义 scheme（保留相对资源加载）。
   const remote = doc.path.startsWith('ssh://')

@@ -12,7 +12,7 @@ enum Archive {
     static func extract(path: String) throws -> [String: Any] {
         let fm = FileManager.default
         guard isArchive(path), fm.fileExists(atPath: path) else {
-            throw NSError(domain: "betternotebook", code: 300,
+            throw NSError(domain: "onestation2", code: 300,
                           userInfo: [NSLocalizedDescriptionKey: "不支持的压缩格式"])
         }
         let ext = (path as NSString).pathExtension.lowercased()
@@ -45,7 +45,7 @@ enum Archive {
         if p.terminationStatus != 0 {
             let msg = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
             try? fm.removeItem(atPath: dir)
-            throw NSError(domain: "betternotebook", code: 301,
+            throw NSError(domain: "onestation2", code: 301,
                           userInfo: [NSLocalizedDescriptionKey: "解压失败：\(msg.trimmingCharacters(in: .whitespacesAndNewlines))"])
         }
         return ["dir": dir]

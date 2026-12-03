@@ -1,13 +1,13 @@
 // 设置面板（拆分后回归）
 (async () => {
-  const L = (x) => window.__betternotebook.log('E2E ' + x);
+  const L = (x) => window.__onestation2.log('E2E ' + x);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const q = (s) => document.querySelector(s);
   const qa = (s) => Array.from(document.querySelectorAll(s));
   let pass = 0, fail = 0;
   const check = (n, ok) => { ok ? pass++ : fail++; L((ok ? 'PASS ' : 'FAIL ') + n) }
   try {
-    try { await window.__betternotebook.resetSplit?.() } catch {}
+    try { await window.__onestation2.resetSplit?.() } catch {}
     await sleep(1500);
     q('.sidebar-foot .settings-btn')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await sleep(500);

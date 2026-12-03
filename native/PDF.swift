@@ -6,7 +6,7 @@ import PDFKit
 
 enum PDFService {
     static let cacheDir: String = {
-        // 必须落在 AllowedRoots 认识的目录里：网页层通过 betternotebook:// 读图片，
+        // 必须落在 AllowedRoots 认识的目录里：网页层通过 onestation2:// 读图片，
         // 未授权的路径会被 WKWebView 直接 403，表现为「页面框有、内容是空的」。
         // 之前用的是 NSTemporaryDirectory()（/var/folders/...），不在白名单里，PDF 就全白。
         let d = Paths.caches + "/pdf"

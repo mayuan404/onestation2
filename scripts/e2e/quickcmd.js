@@ -1,13 +1,13 @@
 // 快速命令：管理面板 + SSH 终端按钮 + 选择弹层
 // 注意：只操作名字以 "E2E " 开头的命令，绝不碰用户自己的命令。
 (async () => {
-  const L = (x) => window.__betternotebook.log('E2E ' + x);
+  const L = (x) => window.__onestation2.log('E2E ' + x);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const q = (s) => document.querySelector(s);
   const qa = (s) => Array.from(document.querySelectorAll(s));
   const click = (n) => n.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   const type = (input, v) => { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })) };
-  const names = () => JSON.parse(localStorage.getItem('betternotebook.settings.v1') || '{}').quickCommands || [];
+  const names = () => JSON.parse(localStorage.getItem('onestation2.settings.v1') || '{}').quickCommands || [];
   const isOurs = (n) => /^E2E /.test(n);
   let pass = 0, fail = 0;
   const check = (n, ok) => { ok ? pass++ : fail++; L((ok ? 'PASS ' : 'FAIL ') + n) };
@@ -71,7 +71,7 @@
     check('manager closes', !q('.modal'));
 
     // SSH 终端：连接（host 无效会很快失败，但 pty 有输出即视为 live）
-    window.__betternotebook.openTerm('ssh');
+    window.__onestation2.openTerm('ssh');
     let quickBtn = null;
     for (let i = 0; i < 40; i++) {
       quickBtn = q('.term-quick-btn');

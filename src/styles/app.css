@@ -1620,25 +1620,6 @@ button:disabled,
 .win-btn.danger:hover { background: #e81123; color: #fff; }
 .platform-windows .win-actions { display: flex; }
 
-/* ---------------- 星图（Local Cosmos 嵌入） ---------------- */
-
-.cosmos-host {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  display: none;
-}
-
-.cosmos-host.on { display: flex; }
-
-.cosmos-frame {
-  flex: 1;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: #07080b;
-  display: block;
-}
 
 /* ---------------- 错误计数与历史面板 ---------------- */
 

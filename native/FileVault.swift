@@ -28,7 +28,7 @@ enum FileVault {
     static let headerFixed = 5 + 4 + 16
 
     private static func err(_ m: String) -> NSError {
-        NSError(domain: "betternotebook", code: 200, userInfo: [NSLocalizedDescriptionKey: m])
+        NSError(domain: "onestation2", code: 200, userInfo: [NSLocalizedDescriptionKey: m])
     }
 
     private static func sealBox(_ plain: Data, key: SymmetricKey) throws -> Data {
@@ -116,7 +116,7 @@ enum FileVault {
 /// 这里按需解密出一份临时明文副本给它们用。
 enum VaultIO {
     static let dir: String = {
-        let d = NSTemporaryDirectory() + "betternotebook/plain"
+        let d = NSTemporaryDirectory() + "onestation2/plain"
         try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
         return d
     }()

@@ -1,6 +1,6 @@
 // 侧边栏「本地 / 远程」两个 tab
 (async () => {
-  const L = (x) => window.__betternotebook.log('E2E ' + x);
+  const L = (x) => window.__onestation2.log('E2E ' + x);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const q = (s) => document.querySelector(s);
   const qa = (s) => Array.from(document.querySelectorAll(s));
@@ -22,24 +22,24 @@
     await sleep(500);
     check('local pane visible after click', !q('.tree-pane.local').hidden && q('.tree-pane.remote').hidden);
     check('local rows rendered', qa('.tree-pane.local .tree-row').length > 0);
-    await window.__betternotebook.invoke('dev.snapshot', { path: '/tmp/sws-local.png' });
+    await window.__onestation2.invoke('dev.snapshot', { path: '/tmp/sws-local.png' });
     await sleep(500);
 
-    const remoteCount = (window.__betternotebook.state().remoteRoots || []).length;
+    const remoteCount = (window.__onestation2.state().remoteRoots || []).length;
     click(tabs.find((t) => /远程/.test(t.textContent)));
     await sleep(500);
     check('remote pane visible after click', !q('.tree-pane.remote').hidden && q('.tree-pane.local').hidden);
     check('remote roots painted immediately', qa('.tree-pane.remote .root-row').length === remoteCount);
     check('footer switches to remote action', /添加远程/.test(q('.sidebar-foot').textContent));
     check('remote tab is active', /远程/.test(q('.side-tab.active').textContent));
-    await window.__betternotebook.invoke('dev.snapshot', { path: '/tmp/sws-remote.png' });
+    await window.__onestation2.invoke('dev.snapshot', { path: '/tmp/sws-remote.png' });
     await sleep(600);
 
     click(qa('.side-tab').find((t) => /本地/.test(t.textContent)));
     await sleep(400);
     check('back to local pane', !q('.tree-pane.local').hidden && q('.tree-pane.remote').hidden);
     check('local rows still rendered', qa('.tree-pane.local .tree-row').length > 0);
-    const saved = JSON.parse(localStorage.getItem('betternotebook.settings.v1') || '{}');
+    const saved = JSON.parse(localStorage.getItem('onestation2.settings.v1') || '{}');
     check('tab choice saved', saved.treeTab === 'local');
     L('E2E SAVED ' + saved.treeTab);
 

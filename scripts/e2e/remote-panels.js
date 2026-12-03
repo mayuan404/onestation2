@@ -1,6 +1,6 @@
 // 远端文件面板：多个 SSH/远端面板只能显示当前标签对应的那一个
 (async () => {
-  const L = (x) => window.__betternotebook.log('E2E ' + x);
+  const L = (x) => window.__onestation2.log('E2E ' + x);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const qa = (s) => Array.from(document.querySelectorAll(s));
   const vis = (e) => e && e.offsetParent !== null;
@@ -10,9 +10,9 @@
   try {
     await sleep(1500);
     const before = qa('.browser.remote').length;
-    window.__betternotebook.openRemoteMock();
+    window.__onestation2.openRemoteMock();
     await sleep(600);
-    window.__betternotebook.openRemoteMock();
+    window.__onestation2.openRemoteMock();
     await sleep(900);
 
     check('two remote panels created', qa('.browser.remote').length === before + 2);

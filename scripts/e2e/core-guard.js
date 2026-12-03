@@ -12,8 +12,8 @@
  * 判定来自 native 侧的 coreEligible()，与请求是否真被转发共用同一段代码，且不依赖内核进程在跑。
  */
 
-const L = (x) => window.__betternotebook.invoke('app.log', { line: 'E2E ' + x }).catch(() => {})
-const inv = (m, a) => window.__betternotebook.invoke(m, a)
+const L = (x) => window.__onestation2.invoke('app.log', { line: 'E2E ' + x }).catch(() => {})
+const inv = (m, a) => window.__onestation2.invoke(m, a)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 let pass = 0, fail = 0

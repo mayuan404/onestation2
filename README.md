@@ -1,4 +1,4 @@
-> **本仓库是 onestation2 工作副本**：包名、bundle id（`app.betternotebook.onestation2`）、产物（`build/onestation2.app`）与数据目录都已改成 `onestation2`，与线上原版 OneStation 完全隔离。细节见 [docs/onestation2.md](docs/onestation2.md)。
+> **本仓库是 onestation2 工作副本**：包名、bundle id（`app.onestation2`）、产物（`build/onestation2.app`）与数据目录都已改成 `onestation2`，与线上原版 OneStation 完全隔离。细节见 [docs/onestation2.md](docs/onestation2.md)。
 
 # OneStation
 

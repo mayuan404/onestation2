@@ -204,8 +204,6 @@ function buildShell(): void {
   const viewSwitch = el('div', { class: 'view-switch' })
   ui.viewSwitch = viewSwitch
   const searchBtn = tbBtn('search', '全局搜索  ⌘⇧F', () => globalSearch())
-  const cosmosBtn = tbBtn('star', '星图：把本地工作区看成一个星系  ⌘⇧S', () => void openCosmos())
-  ui.cosmosBtn = cosmosBtn
   const aiBtn = tbBtn('sparkles', 'AI 助手  ⌘⇧A', () => aiPanel.toggle())
   ui.aiBtn = aiBtn
   ui.title = title
@@ -216,7 +214,6 @@ function buildShell(): void {
     title,
     el('div', { class: 'spacer' }),
     viewSwitch,
-    cosmosBtn,
     aiBtn,
     searchBtn
   )
@@ -270,14 +267,13 @@ function buildShell(): void {
   ui.emptyHost = el('div', { class: 'pane', style: { flex: '1', minHeight: '0' } })
   previewSearch = new PreviewSearch(ui.previewPane)
   ui.lockHost = el('div', { class: 'lock', style: { flex: '1', display: 'none' } })
-  ui.cosmosHost = el('div', { class: 'cosmos-host' })
   ui.gitHost = el('div', { class: 'pane git-pane', style: { display: 'none' } })
 
   ui.editorHost2 = el('div', { class: 'editor-host' })
   ui.splitHint = el('div', { class: 'split-hint' }, '分屏：在标签上右键「在右侧打开」')
   ui.splitPane = el('div', { class: 'pane split-pane', style: { display: 'none' } }, ui.editorHost2, ui.splitHint)
   ui.splitDivider = el('div', { class: 'split-divider', style: { display: 'none' } })
-  const panes = el('div', { class: 'panes' }, ui.emptyHost, ui.editorPane, ui.previewPane, ui.splitDivider, ui.splitPane, ui.lockHost, ui.cosmosHost, ui.gitHost)
+  const panes = el('div', { class: 'panes' }, ui.emptyHost, ui.editorPane, ui.previewPane, ui.splitDivider, ui.splitPane, ui.lockHost, ui.gitHost)
   ui.panes = panes
   ui.statusbar = el('footer', { class: 'statusbar' })
   ui.tabbarRow = el('div', { class: 'tabbar-row' }, ui.tabbar, ui.tabbar2)
@@ -456,95 +452,6 @@ function openBrowser(path?: string): void {
 
 function closeBrowser(): void {
   S.closeBrowserTab()
-}
-
-/* ---------------- 星图 ---------------- */
-
-let cosmosFrame: HTMLIFrameElement | null = null
-let cosmosPort: number | null = null
-let cosmosRootsKey = ''
-let cosmosParkTimer = 0
-/** 卸载后闲置多久关掉 node 服务（它常驻约 85–90MB，什么都不看也占着） */
-const COSMOS_IDLE_MS = 3 * 60_000
-let cosmosIdleTimer = 0
-
-/** 切走后延迟拆掉星图 iframe：它是一个完整的 web app，常驻会白吃几十兆 */
-function parkCosmos(): void {
-  if (!cosmosFrame) return
-  if (cosmosParkTimer) clearTimeout(cosmosParkTimer)
-  cosmosParkTimer = window.setTimeout(() => {
-    cosmosParkTimer = 0
-    if (S.activeDoc()?.kind === 'cosmos') return
-    unmountCosmos()
-  }, 30_000)
-}
-
-/** 真正卸载星图 iframe（连同它这一页的 JS/DOM 一起释放） */
-function unmountCosmos(): void {
-  if (cosmosParkTimer) { clearTimeout(cosmosParkTimer); cosmosParkTimer = 0 }
-  if (!cosmosFrame) return
-  try { cosmosFrame.src = 'about:blank' } catch {}
-  cosmosFrame.remove()
-  cosmosFrame = null
-  cosmosRootsKey = ''
-  scheduleCosmosIdleStop()
-}
-
-/** 星图关掉后先留着服务（再打开快），闲置超时再停掉进程，把 85MB 还回来 */
-function scheduleCosmosIdleStop(): void {
-  if (cosmosIdleTimer) clearTimeout(cosmosIdleTimer)
-  cosmosIdleTimer = window.setTimeout(() => {
-    cosmosIdleTimer = 0
-    if (S.activeDoc()?.kind === 'cosmos' || cosmosFrame) return
-    invoke('cosmos.stop').catch(() => {})
-    cosmosPort = null
-  }, COSMOS_IDLE_MS)
-}
-
-function cosmosURL(_port: number, roots: string[]): string {
-  // 走 betternotebook:// 而不是 http 才能和主界面同源，WebKit 会拦掉跨 scheme 的子框架
-  return `betternotebook://cosmos/index.html?embed=1&roots=${encodeURIComponent(JSON.stringify(roots))}`
-}
-
-/** 本地工作区目录直接就是星图的星系，不用用户再手动加一遍 */
-function mountCosmos(port: number): void {
-  if (cosmosIdleTimer) { clearTimeout(cosmosIdleTimer); cosmosIdleTimer = 0 }
-  cosmosPort = port
-  const roots = (S.state.settings.roots ?? []).slice()
-  const key = roots.join('|')
-  if (!cosmosFrame) {
-    cosmosFrame = document.createElement('iframe')
-    cosmosFrame.className = 'cosmos-frame'
-    cosmosFrame.setAttribute('allow', 'fullscreen')
-    ui.cosmosHost.append(cosmosFrame)
-  }
-  if (key === cosmosRootsKey && cosmosFrame.getAttribute('src')) return
-  cosmosRootsKey = key
-  cosmosFrame.src = cosmosURL(port, roots)
-}
-
-let cosmosStarting = false
-
-/** 星图标签被激活时确保 iframe 还在：拆掉之后可能是点标签回来的 */
-async function ensureCosmosMounted(): Promise<void> {
-  if (cosmosFrame) return
-  if (cosmosPort) { mountCosmos(cosmosPort); return }
-  if (cosmosStarting) return
-  cosmosStarting = true
-  try {
-    const r = await invoke<{ port?: number }>('cosmos.ensure')
-    if (r?.port) mountCosmos(r.port)
-  } catch (e) {
-    toast('星图服务启动失败：' + (e as Error).message)
-  } finally {
-    cosmosStarting = false
-  }
-}
-
-async function openCosmos(): Promise<void> {
-  S.openCosmosTab()
-  syncActive()
-  await ensureCosmosMounted()
 }
 
 function tbBtn(ic: string, title: string, onClick: () => void): HTMLElement {
@@ -1140,7 +1047,7 @@ function mountGitTab(doc: Doc): void {
   for (const [id, box] of gitTabs) box.style.display = id === doc.id ? 'flex' : 'none'
 }
 
-/** 切到不用预览的视图（终端 / 远端 / Git / 星图）时，把上一份文档渲染出来的 DOM 丢掉。
+/** 切到不用预览的视图（终端 / 远端 / Git）时，把上一份文档渲染出来的 DOM 丢掉。
  *  它会在切回去时重建，留着只是白占内存。
  *  注意：必须同时清掉 updatePreview 的缓存标记，否则切回来时会命中
  *  「previewDocId === doc.id && previewText === doc.text」的短路，预览直接空白。 */
@@ -1175,7 +1082,6 @@ function syncActive(): void {
   renderTabsBar()
   ui.tabbar.style.display = 'flex'
   const isBrowser = doc?.kind === 'browser'
-  const isCosmos = doc?.kind === 'cosmos'
   const isTerm = doc?.kind === 'terminal'
   const isRemote = doc?.kind === 'sftp'
   const isGit = doc?.kind === 'git'
@@ -1238,25 +1144,6 @@ function syncActive(): void {
     renderTitle()
     return
   }
-  if (isCosmos) {
-    if (browser?.visible()) browser.hide()
-    if (termHost) termHost.style.display = 'none'
-    ui.editorPane.classList.add('hidden')
-    ui.previewPane.classList.add('hidden')
-    ui.emptyHost.classList.add('hidden')
-    ui.lockHost.style.display = 'none'
-    aiPanel.el.style.display = 'none'
-    ui.viewSwitch.style.display = 'none'
-    ui.cosmosHost.classList.add('on')
-    releasePreviewDom()
-    if (!cosmosFrame) void ensureCosmosMounted()
-    updateTreeActive()
-    renderStatus()
-    renderTitle()
-    return
-  }
-  ui.cosmosHost.classList.remove('on')
-  parkCosmos()
 
   if (isBrowser) {
     browser.show()
@@ -1708,10 +1595,6 @@ function installKeys(): void {
       stop()
       if (S.activeDoc()?.kind === 'browser') closeBrowser()
       else openBrowser()
-    }
-    else if (k === 's' && ev.shiftKey) {
-      stop()
-      void openCosmos()
     }
     else if (k === '\\') {
       stop()
@@ -2772,12 +2655,6 @@ function softReload(why = '手动'): void {
 async function boot(): Promise<void> {
   subscribeErrors(() => renderStatus())
 
-  onEvent('cosmos.ready', (payload: any) => {
-    const port = payload?.port
-    if (!port) return
-    mountCosmos(port)
-    if (S.activeDoc()?.kind === 'cosmos') syncActive()
-  })
   S.loadSettings()
   applyTheme(S.state.settings.theme, S.state.settings.iconSet)
   buildShell()
@@ -3161,7 +3038,7 @@ async function boot(): Promise<void> {
   if (!S.state.docs.length) setTimeout(() => editor.focus(), 100)
 }
 
-;(window as any).__betternotebook = {
+;(window as any).__onestation2 = {
   open: (p: string) => openFile(p),
   workspace: (p: string) => openWorkspace(p),
   theme: (id: string) => { S.state.settings.theme = id; applyTheme(id); applyTerminalTheme(); editor.applySettings(); S.emit('active') },
