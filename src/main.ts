@@ -1935,9 +1935,9 @@ function globalSearch(scope?: SearchScope): void {
     list.children[sel]?.scrollIntoView({ block: 'nearest' })
   }
 
-  const collectRemoteNames = async (q: string): Promise<any[]> => {
-    type Target = { profile: TermProfile; root: string; label: string }
-    const targets = new Map<string, Target>()
+  type RemoteTarget = { profile: TermProfile; root: string; label: string }
+  const remoteTargets = (): RemoteTarget[] => {
+    const targets = new Map<string, RemoteTarget>()
     const add = (profile: TermProfile, root: string, label: string) => {
       if (!root) return
       const key = `${profile.host}:${profile.port ?? 22}:${profile.user ?? 'root'}:${root}`
@@ -1945,6 +1945,33 @@ function globalSearch(scope?: SearchScope): void {
     }
     if (scope) {
       if (scope.kind === 'remote' && scope.profile) add(scope.profile, scope.path, scope.label)
+      return Array.from(targets.values())
+    }
+    for (const rr of S.state.remoteRoots ?? []) {
+      add({
+        id: rr.id, name: rr.name, kind: 'ssh',
+        host: rr.host, port: rr.port, user: rr.user,
+        hasPassword: !!rr.secretId
+      }, rr.path, rr.name)
+    }
+    // 已打开的远端文件面板（例如“浏览远端文件”）也纳入
+    for (const panel of ctx.remotePanels.values()) {
+      const p = panel.profile as TermProfile | undefined
+      if (p) add(p, panel.path || '.', p.name)
+    }
+    return Array.from(targets.values())
+  }
+
+  const collectRemoteNames = async (q: string): Promise<any[]> => {
+    type Target = RemoteTarget
+    const targets = new Map<string, Target>()
+    const add = (profile: TermProfile, root: string, label: string) => {
+      if (!root) return
+      const key = `${profile.host}:${profile.port ?? 22}:${profile.user ?? 'root'}:${root}`
+      if (!targets.has(key)) targets.set(key, { profile, root, label })
+    }
+    if (scope) {
+      for (const t of remoteTargets()) add(t.profile, t.root, t.label)
       if (!targets.size) return []
       const groups = await Promise.all(Array.from(targets.values()).map(async (t) => {
         // 传给远端的是普通绝对路径（去掉 ssh://<id> 前缀），否则 cd 会失败
@@ -1996,18 +2023,40 @@ function globalSearch(scope?: SearchScope): void {
     return groups.flat()
   }
 
+  /** 远端内容搜索：走原生 grep -rn，每文件最多 3 条 */
+  const collectRemoteContent = async (q: string): Promise<any[]> => {
+    const targets = remoteTargets()
+    if (!targets.length) return []
+    const groups = await Promise.all(targets.map(async (t) => {
+      const absRoot = t.root.replace(/^ssh:\/\/[^/]+/, '').replace(/\/+$/, '') || '/'
+      const res = await invoke<any>('remote.grep', {
+        ...remoteTargetForProfile(t.profile), path: absRoot, query: q, limit: 60, caseSensitive: flags.caseSensitive
+      }).catch(() => null)
+      return (res?.hits ?? []).map((h: any) => {
+        const rel = String(h.rel || '')
+        const abs = rel ? `${absRoot}/${rel}`.replace(/\/\//g, '/') : absRoot
+        return {
+          kind: 'content', remote: true, profile: t.profile, rootName: t.label,
+          path: `ssh://${t.profile.id}${abs}`, abs, rel,
+          name: rel.split('/').pop() || rel, line: Number(h.line) || 0,
+          preview: String(h.text || '').trim().slice(0, 180)
+        }
+      })
+    }))
+    return groups.flat()
+  }
+
   const collect = async (namesOnly: boolean, budget: number) => {
     const q = input.value.trim()
     const all: any[] = []
     const roots = scope ? (scope.kind === 'local' ? [scope.path] : []) : S.state.roots
-    for (const root of roots) {
-      const res = await invoke<any[]>('fs.search', {
-        root, query: q, limit: namesOnly ? 60 : 200,
-        caseSensitive: flags.caseSensitive, wholeWord: flags.wholeWord,
-        namesOnly, budget
-      }).catch(() => [])
-      all.push(...res)
-    }
+    // 多个根目录并行搜，别串行把时间叠加起来
+    const groups = await Promise.all(roots.map((root) => invoke<any[]>('fs.search', {
+      root, query: q, limit: namesOnly ? 60 : 200,
+      caseSensitive: flags.caseSensitive, wholeWord: flags.wholeWord,
+      namesOnly, budget
+    }).catch(() => [])))
+    for (const res of groups) all.push(...res)
     return all
   }
 
@@ -2017,45 +2066,45 @@ function globalSearch(scope?: SearchScope): void {
     const token = ++searchToken
     stat.textContent = '搜索中…'
 
-    // 第一轮：先本地文件名，远程并行搜；远程慢也不挡本地结果
-    const remotePromise = collectRemoteNames(q)
+    // 先出本地结果，远端（文件名 + 内容）后台并行，回来再合并——远端再慢也不挡本地
+    const remoteNamesPromise = collectRemoteNames(q)
+    const remoteContentPromise = collectRemoteContent(q)
     const localNames = (await collect(true, 3)).filter((h) => h.kind === 'name')
     if (token !== searchToken) return
-    let nameHits = localNames
-    hits = nameHits
-    if (hits.length) { stat.textContent = `文件名匹配 ${hits.length} 条，正在搜索内容…`; render() }
-    else { stat.textContent = '搜索文件名…'; render() }
+    hits = localNames
+    stat.textContent = localNames.length ? `文件名匹配 ${localNames.length} 条，正在搜索内容…` : '搜索中…'
+    render()
 
-    const remoteHits = await remotePromise
+    const all = await collect(false, 3)
     if (token !== searchToken) return
-    nameHits = [...localNames, ...remoteHits]
-    if (remoteHits.length) {
-      hits = nameHits
-      stat.textContent = `文件名匹配 ${nameHits.length} 条（含远程 ${remoteHits.length}），正在搜索内容…`
+    const mergeNow = (extra: any[], note: string) => {
+      const merged: any[] = []
+      const seen = new Set<string>()
+      for (const h of [...localNames, ...all, ...extra]) {
+        const key = h.path + '|' + h.line
+        if (seen.has(key)) continue
+        seen.add(key)
+        merged.push(h)
+      }
+      merged.sort((a, b) => (a.kind === 'name' ? -1 : b.kind === 'name' ? 1 : 0))
+      hits = merged.slice(0, 400)
+      sel = 0
+      stat.textContent = hits.length
+        ? `共 ${hits.length} 条${note}`
+        : `没有找到「${q}」`
       render()
     }
-
-    // 第二轮：全文匹配（远端只搜文件名）
-    const all = await collect(false, 8)
+    mergeNow([], '')
+    const settle = (p: Promise<any[]>, ms: number) => Promise.race([
+      p, new Promise<any[]>((resolve) => setTimeout(() => resolve([]), ms))
+    ])
+    const [remoteHits, remoteContent] = await Promise.all([
+      settle(remoteNamesPromise, 12000),
+      settle(remoteContentPromise, 12000)
+    ])
     if (token !== searchToken) return
-    const merged: any[] = []
-    const seen = new Set<string>()
-    for (const h of [...nameHits, ...all]) {
-      const key = h.path + '|' + h.line
-      if (seen.has(key)) continue
-      seen.add(key)
-      merged.push(h)
-    }
-    merged.sort((a, b) => (a.kind === 'name' ? -1 : b.kind === 'name' ? 1 : 0))
-    hits = merged.slice(0, 400)
-    if (!hits.length) stat.textContent = `没有找到「${q}」`
-    else {
-      const names = hits.filter((h) => h.kind === 'name').length
-      const remote = hits.filter((h) => h.remote).length
-      stat.textContent = `共 ${hits.length} 条（文件名 ${names}${remote ? `，远程 ${remote}` : ''}，内容 ${hits.length - names}）`
-    }
-    sel = 0
-    render()
+    mergeNow([...remoteHits, ...remoteContent], remoteHits.length || remoteContent.length
+      ? `（含远程 ${remoteHits.length + remoteContent.length}）` : '')
   }, 240)
 
   const close = () => {

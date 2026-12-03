@@ -224,14 +224,19 @@ enum Remote {
         return ["entries": entries]
     }
 
-    /// 远端内容搜索：grep -rn 只跑一次，每文件最多 3 条，避免大仓库把 ssh 拖死
+    /// 远端内容搜索：优先 ripgrep / git grep（快），最后才退回 find+grep（慢但通用）
     static func grep(_ t: Target, root: String, query: String, limit: Int, caseSensitive: Bool) -> [String: Any] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty { return ["hits": []] }
         let n = max(1, min(200, limit))
         let ci = caseSensitive ? "" : "-i "
         let cmd = "cd \(quote(root)) 2>/dev/null || exit 7; "
-            + "LC_ALL=C grep -rn \(ci)-F -m 3 --exclude-dir=.git --exclude-dir=node_modules -- \(quote(q)) . 2>/dev/null | head -n \(n)"
+            + "if command -v rg >/dev/null 2>&1; then "
+            + "rg --no-messages -n \(ci)-F --max-count 3 -- \(quote(q)) . ; "
+            + "elif [ -d .git ]; then "
+            + "git grep -n \(ci)-F -e \(quote(q)) -- . ; "
+            + "else LC_ALL=C grep -rn \(ci)-F -m 3 -I --exclude-dir=.git --exclude-dir=node_modules -- \(quote(q)) . ; "
+            + "fi 2>/dev/null | head -n \(n)"
         let res = run(t, command: cmd, timeout: 20)
         let text = String(data: res.out, encoding: .utf8) ?? ""
         if res.code != 0 && text.isEmpty {

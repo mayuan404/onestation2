@@ -1,5 +1,22 @@
 # 更新记录
 
+## 1.0.35
+
+### 修复：全局搜索找不到远端文件里的内容
+
+之前全局搜索对远端只搜**文件名**，内容搜索只跑本地。所以像 `enabled_entry_scopes` 这种只出现在
+远端 `config.go` 里的词，搜索会直接「没有找到」。
+
+- 新增远端内容搜索：`remote.grep` 走 **ripgrep → git grep → grep** 三级回退
+  （实测 `rgp-attack-path` 上 grep 要 38 秒，git grep 134 毫秒）
+- 全局搜索改成**渐进式**：先出本地结果，远端（文件名 + 内容）后台并行，回来再合并；
+  远端 12 秒没回就先用已有结果收尾，不把界面卡住
+- 本地多个根目录改为并行搜索（之前串行，3 个根最多叠 24 秒）
+
+实测搜 `enabled_entry_scopes`：约 5 秒返回 **19 条**，包括 `configs/jobs/attack_graph.yaml:292`
+与 `internal/pipeline/config.go` 的命中。
+
+
 ## 1.0.34
 
 ### 新增：轻量代码跳转（定义 / 引用）
