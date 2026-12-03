@@ -464,6 +464,9 @@ let cosmosFrame: HTMLIFrameElement | null = null
 let cosmosPort: number | null = null
 let cosmosRootsKey = ''
 let cosmosParkTimer = 0
+/** 卸载后闲置多久关掉 node 服务（它常驻约 85–90MB，什么都不看也占着） */
+const COSMOS_IDLE_MS = 3 * 60_000
+let cosmosIdleTimer = 0
 
 /** 切走后延迟拆掉星图 iframe：它是一个完整的 web app，常驻会白吃几十兆 */
 function parkCosmos(): void {
@@ -484,6 +487,18 @@ function unmountCosmos(): void {
   cosmosFrame.remove()
   cosmosFrame = null
   cosmosRootsKey = ''
+  scheduleCosmosIdleStop()
+}
+
+/** 星图关掉后先留着服务（再打开快），闲置超时再停掉进程，把 85MB 还回来 */
+function scheduleCosmosIdleStop(): void {
+  if (cosmosIdleTimer) clearTimeout(cosmosIdleTimer)
+  cosmosIdleTimer = window.setTimeout(() => {
+    cosmosIdleTimer = 0
+    if (S.activeDoc()?.kind === 'cosmos' || cosmosFrame) return
+    invoke('cosmos.stop').catch(() => {})
+    cosmosPort = null
+  }, COSMOS_IDLE_MS)
 }
 
 function cosmosURL(_port: number, roots: string[]): string {
@@ -493,6 +508,7 @@ function cosmosURL(_port: number, roots: string[]): string {
 
 /** 本地工作区目录直接就是星图的星系，不用用户再手动加一遍 */
 function mountCosmos(port: number): void {
+  if (cosmosIdleTimer) { clearTimeout(cosmosIdleTimer); cosmosIdleTimer = 0 }
   cosmosPort = port
   const roots = (S.state.settings.roots ?? []).slice()
   const key = roots.join('|')
