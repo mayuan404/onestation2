@@ -1,5 +1,7 @@
 # onestation2（独立工作副本）
 
+> 项目说明（中英双版）：[README.md](../README.md) · [README.en.md](../README.en.md)
+
 这个目录是 `SuperStation` 的分叉副本，用于同时推进两件事：
 
 1. **前端内存治理**（WebView 里累积的对象与 DOM）
