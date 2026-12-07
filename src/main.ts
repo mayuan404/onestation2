@@ -2655,6 +2655,14 @@ function softReload(why = '手动'): void {
 async function boot(): Promise<void> {
   subscribeErrors(() => renderStatus())
 
+  // 原生层报告系统外观（Windows 每次启动都发一次）
+  onEvent('system.appearance', (payload: any) => {
+    if (payload?.dark && !S.state.settings.themeChosen) {
+      S.state.settings.theme = 'midnight'
+      applyTheme('midnight', S.state.settings.iconSet)
+      S.saveSettings()
+    }
+  })
   S.loadSettings()
   applyTheme(S.state.settings.theme, S.state.settings.iconSet)
   buildShell()
@@ -2968,7 +2976,13 @@ async function boot(): Promise<void> {
   let initial = ''
   let initialFile = ''
   try {
-    const info = await invoke<{ initial: string; initialFile: string; samples: string; home: string; platform?: string; defaultShell?: string; temp?: string }>('app.info')
+    const info = await invoke<{ initial: string; initialFile: string; samples: string; home: string; platform?: string; defaultShell?: string; temp?: string; dark?: boolean }>('app.info')
+    // 从没选过主题时跟随系统外观：否则深色系统上会出现深色外壳 + 浅色输入框的错位
+    if (info?.dark && !S.state.settings.themeChosen && !localStorage.getItem('onestation2.settings.v1')) {
+      S.state.settings.theme = 'midnight'
+      applyTheme('midnight', S.state.settings.iconSet)
+      S.saveSettings()
+    }
     initial = info.initial || ''
     initialFile = info.initialFile || ''
     samplesPath = info.samples || ''

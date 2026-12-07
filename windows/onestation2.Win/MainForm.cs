@@ -89,6 +89,8 @@ internal sealed class MainForm : Form, IMessageFilter
             {
                 AppPaths.Log($"NAV done success={args.IsSuccess} error={args.WebErrorStatus}");
                 _bridge.Emit("ready", new Dictionary<string, object?>());
+                // 系统外观：前端在"从未选过主题"时会跟随它，避免深色系统 + 浅色输入框
+                _bridge.Emit("system.appearance", new Dictionary<string, object?> { ["dark"] = Api.SystemDark });
                 RunStartupScript(core);
             };
 

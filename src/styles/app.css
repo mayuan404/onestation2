@@ -480,6 +480,11 @@ body {
   font: inherit; font-family: var(--mono); font-size: var(--ui-fs-sm); padding: 5px 8px;
 }
 
+/* Windows 上的 WebView2 对 input/textarea 的默认文字色跟系统外观走，
+   深色主题里会出现"深底深字"，这里统一按主题显式指定 */
+input, textarea, select { color: var(--fg); caret-color: var(--accent); }
+input::placeholder, textarea::placeholder { color: var(--fg-3); opacity: 1; }
+
 .split-hint {
   display: none; position: absolute; inset: 0; align-items: center; justify-content: center;
   color: var(--fg-3); font-size: 12.5px; pointer-events: none;
@@ -1151,10 +1156,17 @@ body.dragging-file, body.dragging-file * { cursor: grabbing !important; }
 .ai-inputbar { display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
 .ai-input {
   flex: 1; min-height: 30px; max-height: 140px; resize: none;
+  /* 自绘滚动条 + 显式 -webkit 属性：Windows/WebView2 上 textarea 的占位符与滚动条
+     可能按系统浅色外观绘制，深色主题下就变成"深底深字"看不清 */
+  scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+  -webkit-text-fill-color: var(--fg);
+  caret-color: var(--accent);
   border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); color: var(--fg);
   font: inherit; font-size: 13px; padding: 6px 9px; outline: none; user-select: text;
 }
 .ai-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ai-input::placeholder { color: var(--fg-3); opacity: 1; -webkit-text-fill-color: var(--fg-3); }
+.ai-input::-webkit-input-placeholder { color: var(--fg-3); opacity: 1; }
 .ai-send, .ai-stop {
   width: 30px; height: 30px; flex: 0 0 auto; border-radius: 8px; border: 0;
   background: var(--accent); color: #fff; display: grid; place-items: center; padding: 0; cursor: default;

@@ -16,6 +16,8 @@ export function themePalette(): void {
     icon: t.dark ? 'moon' : 'sun',
     run: () => {
       S.state.settings.theme = t.id
+      S.state.settings.themeChosen = true
+      if (S.state.settings.uiFontSize == null) applyUiType(S.state.settings)
       applyTheme(t.id, S.state.settings.iconSet)
       applyTerminalTheme()
       S.saveSettings()
@@ -95,7 +97,7 @@ export function openSettings(): void {
 
     const themeBtn = el('button', { class: 'ghost' }, THEMES.find((t) => t.id === s.theme)?.name ?? s.theme)
     themeBtn.addEventListener('click', () => { close(); themePalette() })
-    row('外观主题', `${THEMES.length} 套主题随时切换`, themeBtn)
+    row('外观主题', `${THEMES.length} 套主题随时切换；没选过时跟随系统深浅色`, themeBtn)
 
     const iconBtn = el('button', { class: 'ghost' }, ICON_SETS.find((i) => i.id === s.iconSet)?.name ?? '跟随主题')
     iconBtn.addEventListener('click', () => {

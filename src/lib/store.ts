@@ -59,6 +59,8 @@ export interface Settings {
   termFontSize: number
   /** 双击选词的分隔符（遇到这些字符断开） */
   selectDelims?: string
+  /** 用户是否手动选过主题（未选过时跟随系统深浅色） */
+  themeChosen?: boolean
   /** 界面字号：标签页 / 侧栏 / 状态栏等（默认 12.5） */
   uiFontSize?: number
   /** 界面字号是否跟随编辑字号等比缩放 */

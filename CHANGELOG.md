@@ -1,5 +1,25 @@
 # 更新记录
 
+## 2.0.3
+
+### 修复：Windows 深色模式下输入框「深底深字」
+
+注意：是 **onestation2 自己的主题**问题，不是系统外观。
+
+- 默认主题是 `daylight`（浅色），而 Windows 端从未把自己的系统深色设置告诉前端，
+  于是深色系统上打开就是「浅色输入框 + 深色外壳」的错位；AI 输入框（textarea）受影响最明显
+- 现在 Windows 在 `app.info` 里带上 `dark`（注册表 `AppsUseLightTheme`），并在导航完成后
+  再发一次 `system.appearance` 事件；前端**没手动选过主题**时自动用 `midnight`
+- 选过主题就锁定（新增 `themeChosen`），不会被系统外观覆盖
+- 所有 `input / textarea / select` 显式指定 `color`、`placeholder`、`caret` 与滚动条颜色，
+  不再依赖 WebView2 的默认绘制
+- 在设置里换主题不再重置界面字号
+
+### 已经装着的版本可以临时自救
+
+命令面板（Ctrl+K）→ 选一个深色主题即可，不必等新包。
+
+
 ## 2.0.2
 
 ### 文档

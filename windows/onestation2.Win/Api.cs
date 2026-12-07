@@ -378,10 +378,27 @@ internal sealed partial class Api(MainForm form)
             ["initialFile"] = Environment.GetEnvironmentVariable("BNB_FILE") ?? "",
             ["samples"] = AppPaths.EnsureSamples(),
             ["platform"] = "windows",
+            // 前端据此决定首次启动用深色还是浅色主题（Default 主题是 daylight，
+            // 在深色系统上会出现"深色外壳 + 浅色输入框"的怪组合）
+            ["dark"] = IsSystemDark(),
             ["defaultShell"] = Shells.Default,
             ["fileBase"] = _form.BaseUrl + "/__file/",
             ["allowedRoots"] = AllowedRoots.Snapshot()
         };
+    }
+
+    /// <summary>Windows 10/11 的「应用」主题是否为深色（AppsUseLightTheme = 0）。</summary>
+    public static bool SystemDark => IsSystemDark();
+
+    private static bool IsSystemDark()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("AppsUseLightTheme") is int v && v == 0;
+        }
+        catch { return false; }
     }
 
     private static SshTarget TargetFrom(Params p)
